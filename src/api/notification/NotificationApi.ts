@@ -10,7 +10,14 @@ export const fetchNotifications = async (assetType?: string, config?: AxiosReque
     return res.data;
 };
 
-export const fetchUnreadCount = async (config?: AxiosRequestConfig): Promise<ApiResponse<number>> => {
+/** 2차 인증 경로. 목표 금액·리밸런싱 비중까지 담긴 알림 목록 (fetchNotifications 는 이 숫자를 빼고 준다) */
+export const fetchSecureNotifications = async (assetType?: string, config?: AxiosRequestConfig): Promise<ApiResponse<Notification[]>> => {
+    const params = assetType ? {assetType} : {};
+    const res = await api.get<ApiResponse<Notification[]>>("/notifications/secure", {...config, params});
+    return res.data;
+};
+
+export const fetchUnreadCount =async (config?: AxiosRequestConfig): Promise<ApiResponse<number>> => {
     const res = await api.get<ApiResponse<number>>("/notifications/unread-count", config);
     return res.data;
 };

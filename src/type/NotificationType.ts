@@ -9,9 +9,9 @@ export interface Notification {
     assetType: AssetType;
     assetCode: string;
     assetName: string;
-    threshold: number;
+    threshold: number | null;   // 목표·리밸런싱 알림은 2차 인증 조회(/notifications/secure)에서만 채워진다
     direction: Direction;
-    fluRt: number;
+    fluRt: number | null;       // 목표·리밸런싱 알림은 2차 인증 조회(/notifications/secure)에서만 채워진다
     price: number | null;     // 등락률 알림 발송 시점 현재가 (과거 알림은 null)
     isRead: boolean;
     createdAt: string;

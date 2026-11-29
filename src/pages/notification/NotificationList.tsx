@@ -39,6 +39,8 @@ import type {Notification, AssetType, PriceTarget} from '../../type/Notification
 import FreshnessIndicator from '../../components/FreshnessIndicator';
 import {formatAlertPrice} from '../../components/CustomRender';
 import {getNavigationPath} from '../../lib/notificationPath';
+import {isNotificationValueHidden, isUpNotification, notificationDetail} from '../../lib/notificationText';
+import {useSecondaryAuthLockedContent, useSecondaryAuthUnlocked} from '../../lib/secondaryAuth';
 
 type TabFilter = 'ALL' | AssetType;
 type TypeFilter = 'ALL' | '가격' | '목표' | '리밸런싱' | 'API_KEY';
@@ -112,6 +114,7 @@ export default function NotificationList() {
     const [searchQuery, setSearchQuery] = useState('');
     const [priceTargetDialogOpen, setPriceTargetDialogOpen] = useState(false);
     const [moreMenuAnchor, setMoreMenuAnchor] = useState<HTMLElement | null>(null);
+    const unlocked = useSecondaryAuthUnlocked();
 
     const queryClient = useQueryClient();
     const {data: priceTargetsData} = useQuery<PriceTarget[]>({
@@ -153,6 +156,8 @@ export default function NotificationList() {
         : periodFiltered;
     const filtered = unreadOnly ? searched.filter(n => !n.isRead) : searched;
     const grouped = groupByDate(filtered);
+    // 숫자가 빠진 알림이 보이면 상단 자물쇠에 점을 찍어 알린다
+    useSecondaryAuthLockedContent('알림의 금액·비중', !unlocked && filtered.some(isNotificationValueHidden));
     const hasUnread = tabFiltered.some(n => !n.isRead);
 
     return (
@@ -358,7 +363,7 @@ export default function NotificationList() {
                                     }}
                                 >
                                     <Box sx={{mr: 1.5, display: 'flex', alignItems: 'center'}}>
-                                        {(notification.direction === 'UP' || notification.direction === 'UPPER_LIMIT' || notification.direction === 'HIGH_52W' || notification.direction === 'TARGET_ABOVE' || notification.direction === 'GOAL_ACHIEVED' || notification.direction === 'REBALANCING_ASSET' || notification.direction === 'REBALANCING_STOCK') ? (
+                                        {isUpNotification(notification) ? (
                                             <TrendingUpIcon color={notification.isRead ? 'disabled' : 'error'} fontSize="small"/>
                                         ) : (
                                             <TrendingDownIcon color={notification.isRead ? 'disabled' : 'primary'} fontSize="small"/>
@@ -381,20 +386,9 @@ export default function NotificationList() {
                                         secondary={
                                             <Box component="span" sx={{display: 'flex', justifyContent: 'space-between', mt: 0.5}}>
                                                 <Typography variant="caption" component="span" color={
-                                                    notification.isRead ? 'text.disabled' :
-                                                    (notification.direction === 'UP' || notification.direction === 'UPPER_LIMIT' || notification.direction === 'HIGH_52W' || notification.direction === 'TARGET_ABOVE' || notification.direction === 'GOAL_ACHIEVED' || notification.direction === 'REBALANCING_ASSET' || notification.direction === 'REBALANCING_STOCK') ? 'error' : 'primary'
+                                                    notification.isRead ? 'text.disabled' : isUpNotification(notification) ? 'error' : 'primary'
                                                 }>
-                                                    {notification.direction === 'SCHEDULER_FAILED' ? '스케줄러 실패 · 모니터링에서 확인' :
-                                                     notification.direction === 'REBALANCING_ASSET' ? `비중 초과 (현재 ${notification.fluRt}%)` :
-                                                     notification.direction === 'REBALANCING_STOCK' ? `비중 초과 (현재 ${notification.fluRt}%)` :
-                                                     notification.direction === 'GOAL_ACHIEVED' ? `목표 달성 (${notification.threshold.toLocaleString()}원)` :
-                                                     notification.direction === 'HIGH_52W' ? `52주 신고가 달성 (${formatAlertPrice(notification.fluRt, notification.assetCode)})` :
-                                                     notification.direction === 'LOW_52W' ? `52주 신저가 달성 (${formatAlertPrice(notification.fluRt, notification.assetCode)})` :
-                                                     notification.direction === 'UPPER_LIMIT' ? '상한가 도달' :
-                                                     notification.direction === 'LOWER_LIMIT' ? '하한가 도달' :
-                                                     notification.direction === 'TARGET_ABOVE' ? `목표가 ${formatAlertPrice(notification.threshold, notification.assetCode)} 이상 도달 (현재 ${formatAlertPrice(notification.fluRt, notification.assetCode)})` :
-                                                     notification.direction === 'TARGET_BELOW' ? `목표가 ${formatAlertPrice(notification.threshold, notification.assetCode)} 이하 도달 (현재 ${formatAlertPrice(notification.fluRt, notification.assetCode)})` :
-                                                     `${notification.direction === 'UP' ? '+' : '-'}${notification.threshold}% 도달${notification.price != null ? ` (${formatAlertPrice(notification.price, notification.assetCode)})` : ''}`}
+                                                    {notificationDetail(notification)}
                                                 </Typography>
                                                 <Typography variant="caption" component="span" color="text.disabled">
                                                     {formatTime(notification.createdAt)}
