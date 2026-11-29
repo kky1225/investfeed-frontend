@@ -81,7 +81,7 @@ function App() {
     const [forbidden, setForbidden] = useState<{ open: boolean; message: string }>({
         open: false, message: ''
     });
-    const [secondaryAuth, setSecondaryAuth] = useState<{ open: boolean; mode: 'setup' | 'verify' }>({
+    const [secondaryAuth, setSecondaryAuth] = useState<{ open: boolean; mode: 'not-set' | 'verify' }>({
         open: false, mode: 'verify'
     });
     // 일반 에러 Dialog (500/네트워크 등). 이미 열려있으면 새 에러 무시.
@@ -97,7 +97,7 @@ function App() {
 
     const handleSecondaryAuth = useCallback((e: Event) => {
         const { code } = (e as CustomEvent).detail;
-        const mode = code === 'AUTH_4041' ? 'setup' : 'verify';
+        const mode = code === 'AUTH_4041' ? 'not-set' : 'verify';
         setSecondaryAuth({ open: true, mode });
     }, []);
 

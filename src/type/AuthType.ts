@@ -31,6 +31,12 @@ export interface TokenRes {
     permissions: UserPermission[];
 }
 
+/** TOTP 인증 결과. 2차 비밀번호가 없으면 token 없이 설정이 필요하다고 오고, 설정을 마쳐야 TokenRes 를 받는다 */
+export interface TotpVerifyRes {
+    secondaryPasswordSetupRequired: boolean;
+    token: TokenRes | null;
+}
+
 export interface ApiResponse<T> {
     code: string;
     message: string;

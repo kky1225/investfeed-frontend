@@ -17,11 +17,15 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext.tsx";
-import { login, totpSetup, totpVerify } from "../../api/auth/AuthApi.ts";
-import type { LoginReq, TotpVerifyReq } from "../../type/AuthType.ts";
+import { login, setupSecondaryPasswordOnLogin, totpSetup, totpVerify } from "../../api/auth/AuthApi.ts";
+import type { LoginReq, TokenRes, TotpVerifyReq } from "../../type/AuthType.ts";
 import { requireOk } from "../../lib/apiResponse.ts";
+import SecurityKeypad from "../../components/SecurityKeypad.tsx";
 
-type LoginStep = 'credentials' | 'totp-setup' | 'totp-verify';
+// secondary-setup: 2차 비밀번호가 없는 회원은 TOTP 인증 뒤 여기서 만들어야 로그인된다
+type LoginStep = 'credentials' | 'totp-setup' | 'totp-verify' | 'secondary-setup';
+
+const SECONDARY_SETUP_SECONDS = 600;   // 2차 비밀번호 설정 10분 (서버의 사전 인증 쿠키와 같다)
 
 const Card = styled(MuiCard)(({ theme }) => ({
     display: 'flex',
@@ -80,6 +84,8 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
     const [qrCodeImage, setQrCodeImage] = useState('');
     const [remainingSeconds, setRemainingSeconds] = useState(0);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+    const [secondaryFirstInput, setSecondaryFirstInput] = useState('');   // 확인 입력과 비교할 첫 입력. 비어 있으면 첫 입력 차례
+    const [keypadKey, setKeypadKey] = useState(0);                       // 바꾸면 숫자판을 비우고 숫자 배치를 새로 섞는다
 
     const { setAuth, isAuthenticated, isInitialized, defaultPath } = useAuth();
     const navigate = useNavigate();
@@ -135,9 +141,35 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
             setStep('credentials');
             setTotpCode('');
             setQrCodeImage('');
+            setSecondaryFirstInput('');
             setErrorMessage('인증 시간이 만료되었습니다. 다시 로그인해주세요.');
         }
     }
+
+    /** 처음 단계(아이디·비밀번호)로 돌아가 안내를 띄운다. 사전 인증이 끝나 다시 로그인해야 할 때 */
+    const backToCredentials = (message: string) => {
+        clearTimer();
+        setStep('credentials');
+        setTotpCode('');
+        setQrCodeImage('');
+        setSecondaryFirstInput('');
+        setErrorMessage(message);
+    };
+
+    /** 토큰을 받았다. 로그인 상태로 바꾸고 첫 화면(비밀번호 변경 주기가 지났으면 변경 화면)으로 간다 */
+    const finishLogin = (token: TokenRes) => {
+        clearTimer();
+        setAuth(
+            { loginId, nickname: token.nickname, email: token.email, role: token.role, secondaryPasswordEnabled: token.secondaryPasswordEnabled, permissions: token.permissions ?? [] },
+            token.passwordChangeRequired,
+            token.defaultPath,
+        );
+        if (token.passwordChangeRequired) {
+            navigate('/settings/change-password');
+        } else {
+            navigate(token.defaultPath ?? '/');
+        }
+    };
 
     useEffect(() => () => { clearTimer(); clearLockTimer(); }, [clearTimer, clearLockTimer]);
 
@@ -215,17 +247,14 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
             requireOk(await totpVerify(req), 'TOTP 인증'),
         onSuccess: (verify) => {
             if (!verify) return;
-            clearTimer();
-            setAuth(
-                { loginId, nickname: verify.nickname, email: verify.email, role: verify.role, secondaryPasswordEnabled: verify.secondaryPasswordEnabled, permissions: verify.permissions ?? [] },
-                verify.passwordChangeRequired,
-                verify.defaultPath,
-            );
-            if (verify.passwordChangeRequired) {
-                navigate('/settings/change-password');
-            } else {
-                navigate(verify.defaultPath ?? '/');
+            if (verify.secondaryPasswordSetupRequired) {
+                startTimer(SECONDARY_SETUP_SECONDS);
+                setSecondaryFirstInput('');
+                setKeypadKey(prev => prev + 1);
+                setStep('secondary-setup');
+                return;
             }
+            if (verify.token) finishLogin(verify.token);
         },
         onError: (err: unknown) => {
             console.error(err);
@@ -239,13 +268,6 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
                 };
             };
             const code = axiosErr.response?.data?.code;
-            const backToCredentials = (message: string) => {
-                clearTimer();
-                setStep('credentials');
-                setTotpCode('');
-                setQrCodeImage('');
-                setErrorMessage(message);
-            };
 
             switch (code) {
                 case 'AUTH_4031': {
@@ -280,7 +302,33 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
         },
     });
 
-    const loading = loginMutation.isPending || totpSetupMutation.isPending || totpVerifyMutation.isPending;
+    const secondarySetupMutation = useMutation({
+        mutationFn: async (password: string) =>
+            requireOk(await setupSecondaryPasswordOnLogin({ password }), '2차 비밀번호 설정'),
+        onSuccess: (token) => {
+            if (token) finishLogin(token);
+        },
+        onError: (err: unknown) => {
+            console.error(err);
+            const code = (err as { response?: { data?: { code?: string } } }).response?.data?.code;
+            // 서버는 받은 요청마다 설정 대기를 지우므로, 어떤 실패든 같은 로그인으로 다시 보낼 수 없다
+            switch (code) {
+                case 'AUTH_4032':
+                    backToCredentials('인증 시간이 만료되었습니다. 다시 로그인해주세요.');
+                    break;
+                case 'AUTH_4014':
+                    backToCredentials('계정이 영구 잠금되었습니다. 관리자에게 문의하세요.');
+                    break;
+                case 'AUTH_4045':
+                    backToCredentials('2차 비밀번호가 이미 설정되어 있습니다. 다시 로그인해주세요.');
+                    break;
+                default:
+                    backToCredentials('2차 비밀번호 설정에 실패했습니다. 다시 로그인해주세요.');
+            }
+        },
+    });
+
+    const loading = loginMutation.isPending || totpSetupMutation.isPending || totpVerifyMutation.isPending || secondarySetupMutation.isPending;
 
     const handleLoginSubmit = (e: React.SubmitEvent<HTMLFormElement>) => {
         e.preventDefault();
@@ -300,6 +348,24 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
         setErrorMessage('');
         const req: TotpVerifyReq = { code: totpCode };
         totpVerifyMutation.mutate(req);
+    };
+
+    // 2차 비밀번호는 두 번 입력해 같을 때만 보낸다 (2차 인증 창의 설정과 같은 방식)
+    const handleSecondaryInput = (code: string) => {
+        setErrorMessage('');
+        setSecondaryFirstInput(code);
+        setKeypadKey(prev => prev + 1);
+    };
+
+    const handleSecondaryConfirm = (code: string) => {
+        if (code !== secondaryFirstInput) {
+            setErrorMessage('비밀번호가 일치하지 않습니다. 다시 입력해주세요.');
+            setSecondaryFirstInput('');
+            setKeypadKey(prev => prev + 1);
+            return;
+        }
+        setErrorMessage('');
+        secondarySetupMutation.mutate(code);
     };
 
     const locked = lockRemainingSeconds > 0;
@@ -439,9 +505,26 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
         </Box>
     );
 
+    const renderSecondarySetupStep = () => (
+        <Box sx={{ display: 'flex', flexDirection: 'column', width: '100%', gap: 2 }}>
+            <Alert severity={remainingSeconds <= 60 ? 'warning' : 'info'}>
+                {secondaryFirstInput
+                    ? '확인을 위해 한 번 더 입력해주세요.'
+                    : '계좌·자산 같은 보호된 화면에 쓸 2차 비밀번호(숫자 6자리)를 설정해주세요.'}
+                {` (${formatTime(remainingSeconds)})`}
+            </Alert>
+            <SecurityKeypad
+                key={keypadKey}
+                onComplete={secondaryFirstInput ? handleSecondaryConfirm : handleSecondaryInput}
+                disabled={loading}
+            />
+        </Box>
+    );
+
     const getTitle = () => {
         if (step === 'credentials') return 'Sign in';
         if (step === 'totp-setup') return 'TOTP 설정';
+        if (step === 'secondary-setup') return secondaryFirstInput ? '2차 비밀번호 확인' : '2차 비밀번호 설정';
         return 'TOTP 인증';
     };
 
@@ -478,6 +561,7 @@ export default function Login(props: { disableCustomTheme?: boolean }) {
                     {step === 'credentials' && renderCredentialsStep()}
                     {step === 'totp-setup' && renderTotpSetupStep()}
                     {step === 'totp-verify' && renderTotpVerifyStep()}
+                    {step === 'secondary-setup' && renderSecondarySetupStep()}
                 </Card>
             </SignInContainer>
         </AppTheme>

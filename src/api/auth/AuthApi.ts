@@ -1,6 +1,6 @@
 import type {AxiosRequestConfig} from 'axios';
 import api from '../../axios';
-import type { LoginReq, ChangePasswordReq, UpdateProfileReq, ApiKeyReq, ApiKeyRes, TokenRes, PreAuthRes, TotpSetupRes, TotpVerifyReq, SecondaryPasswordSetupReq, SecondaryPasswordVerifyReq, SecondaryPasswordChangeReq, MemberRes, ApiResponse } from '../../type/AuthType';
+import type { LoginReq, ChangePasswordReq, UpdateProfileReq, ApiKeyReq, ApiKeyRes, TokenRes, PreAuthRes, TotpSetupRes, TotpVerifyReq, TotpVerifyRes, SecondaryPasswordSetupReq, SecondaryPasswordVerifyReq, SecondaryPasswordChangeReq, MemberRes, ApiResponse } from '../../type/AuthType';
 
 export const login = async (req: LoginReq): Promise<ApiResponse<PreAuthRes>> => {
     const res = await api.post<ApiResponse<PreAuthRes>>('/auth/login', req);
@@ -12,8 +12,14 @@ export const totpSetup = async (): Promise<ApiResponse<TotpSetupRes>> => {
     return res.data;
 };
 
-export const totpVerify = async (req: TotpVerifyReq): Promise<ApiResponse<TokenRes>> => {
-    const res = await api.post<ApiResponse<TokenRes>>('/auth/totp/verify', req);
+export const totpVerify = async (req: TotpVerifyReq): Promise<ApiResponse<TotpVerifyRes>> => {
+    const res = await api.post<ApiResponse<TotpVerifyRes>>('/auth/totp/verify', req);
+    return res.data;
+};
+
+/** 로그인 마지막 단계. 2차 비밀번호가 없는 회원이 TOTP 인증 뒤 처음 만든다. 만들면 로그인된다 */
+export const setupSecondaryPasswordOnLogin = async (req: SecondaryPasswordSetupReq): Promise<ApiResponse<TokenRes>> => {
+    const res = await api.post<ApiResponse<TokenRes>>('/auth/login/secondary-password', req);
     return res.data;
 };
 
@@ -53,11 +59,6 @@ export const createApiKey = async (req: ApiKeyReq): Promise<ApiResponse<null>> =
 
 export const deleteApiKey = async (id: number): Promise<ApiResponse<null>> => {
     const res = await api.delete<ApiResponse<null>>(`/auth/api-keys/${id}`);
-    return res.data;
-};
-
-export const setupSecondaryPassword = async (req: SecondaryPasswordSetupReq): Promise<ApiResponse<null>> => {
-    const res = await api.post<ApiResponse<null>>('/auth/secondary-password/setup', req);
     return res.data;
 };
 

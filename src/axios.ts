@@ -19,7 +19,7 @@ let secondaryAuthQueue: Array<{ resolve: (value: unknown) => void; reject: (reas
  * 2차 비밀번호 창을 띄우고(App.tsx 가 띄운다) 결과를 기다린다. 통과하면 resolve, 창을 닫으면 SecondaryAuthCancelledError 로 reject.
  * 창은 하나만 뜨고, 그사이 들어온 요청·화면도 같은 결과를 받는다.
  * 창을 닫은 뒤 화면을 옮길지는 여기서 정하지 않는다. 보호된 화면은 SecondaryAuthRoute 가 이전 화면으로 돌려보내고, 버튼·비서는 그 자리에 머문다.
- * code: 서버가 준 코드. AUTH_4041(2차 비밀번호 없음)이면 설정 창, 나머지는 인증 창
+ * code: 서버가 준 코드. AUTH_4041(2차 비밀번호 없음)이면 다시 로그인 안내(로그인 도중에만 만들 수 있다), 나머지는 인증 창
  */
 export const promptSecondaryAuth = (code: string): Promise<void> =>
     new Promise<void>((resolve, reject) => {

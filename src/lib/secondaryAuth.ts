@@ -11,7 +11,7 @@ import {isSecondaryAuthCancelled, promptSecondaryAuth} from "../axios.ts";
 interface SecondaryAuthState {
     known: boolean,             // 서버에 한 번이라도 물어 상태를 아는지. 모르는 동안에는 자물쇠를 그리지 않는다
     expiresAt: number | null,   // 2차 인증이 풀리는 시각(epoch ms). 인증하지 않았으면 null
-    passwordSet: boolean,       // 2차 비밀번호를 만들어 두었는지. 아니면 자물쇠를 눌렀을 때 설정 창을 띄운다
+    passwordSet: boolean,       // 2차 비밀번호를 만들어 두었는지. 아니면 자물쇠를 눌렀을 때 다시 로그인 안내를 띄운다
     suspended: boolean,         // 여러 번 틀려 2차 비밀번호가 정지됐는지. 관리자가 초기화해야 풀린다
     lockedContents: string[],   // 지금 화면에서 2차 인증이 없어 가려진 내용의 이름 (자물쇠에 점을 찍고 이름을 알린다)
 }
@@ -104,8 +104,8 @@ export const resetSecondaryAuth = () => {
 /**
  * 화면이 직접 2차 비밀번호 창을 연다(상단 자물쇠, 차트의 내 매매 표시, 보호된 화면의 SecondaryAuthRoute).
  * 통과하면 true, 창을 닫으면 false. 닫은 뒤 화면을 옮길지는 부른 쪽이 정한다.
- * 2차 비밀번호를 아직 만들지 않은 회원에게는 설정 창이 뜬다(서버가 알려 준 값으로 가린다).
- * 창을 열기 전에 서버에 한 번 더 묻는다. 그 사이 관리자가 2차 비밀번호를 초기화했으면 인증 창이 아니라 설정 창이 떠야 한다.
+ * 2차 비밀번호가 없는 회원에게는 다시 로그인 안내가 뜬다(서버가 알려 준 값으로 가린다). 2차 비밀번호는 로그인 도중에만 만든다.
+ * 창을 열기 전에 서버에 한 번 더 묻는다. 그 사이 관리자가 2차 비밀번호를 초기화했으면 인증 창이 아니라 다시 로그인 안내가 떠야 한다.
  * skipIfUnlocked: 서버가 이미 인증됐다고 답하면 창 없이 true (보호된 화면 가드용. 상단 자물쇠의 연장은 창을 띄워야 한다)
  * shouldPrompt: 서버에 묻는 사이 부른 화면을 벗어났으면 false 를 돌려줄 함수. false 면 창 없이 false
  */

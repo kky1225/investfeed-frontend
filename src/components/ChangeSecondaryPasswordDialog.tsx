@@ -21,7 +21,7 @@ import {requireOk} from '../lib/apiResponse';
 type Step = 'current' | 'new' | 'confirm';
 
 const ERROR_MESSAGES: Record<string, string> = {
-    AUTH_4041: '2차 비밀번호가 설정되지 않았습니다.',
+    AUTH_4041: '2차 비밀번호가 설정되지 않았습니다. 다시 로그인하면 로그인 과정에서 설정할 수 있습니다.',
     AUTH_4043: '현재 2차 비밀번호와 동일한 비밀번호로 변경할 수 없습니다.',
 };
 
