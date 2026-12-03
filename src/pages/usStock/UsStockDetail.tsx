@@ -173,9 +173,8 @@ const UsStockDetail = () => {
 
             return {
                 id: usStockInfo.stkCd ?? '-',
-                title: usStockInfo.isEtf
-                    ? `${usStockInfo.stkCd ?? ''} (${usStockInfo.stkNm ?? usStockInfo.stkEnm ?? ''})`
-                    : `${usStockInfo.stkNm ?? usStockInfo.stkEnm ?? ''} (${usStockInfo.stkCd ?? ''})`,
+                // 제목은 이름만 (개별주·ETF 공통). 티커는 제목 옆 회색 바탕 네모로 따로 보여 준다 (2026-12-03)
+                title: usStockInfo.stkNm || usStockInfo.stkEnm || '',
                 value: usdFormat(num(usStockInfo.curPrc)),
                 changeRate: (usStockInfo.fluRt ?? '0').replace(/^\+/, ''),
                 changePrice: Number.isFinite(predPre) ? predPre : 0,
@@ -370,9 +369,30 @@ const UsStockDetail = () => {
                         <CardContent>
                             {/* 국내 종목 상세와 같은 머리: 왼쪽 종목명, 오른쪽 관심종목 추가 · 목표가 알림 (2026-11-11) */}
                             <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1}}>
-                                <Typography component="h2" variant="subtitle2" gutterBottom>
-                                    {loading ? <Skeleton width={120}/> : chartData.title}
-                                </Typography>
+                                {/*
+                                  * 국내 상세 머리와 같은 배치: 좁은 화면에서는 티커가 제목 아래 줄로 내려간다.
+                                  * 티커는 회색 바탕 네모 — 둥근 칩은 등락률 표시와 헷갈리고, 글씨만으로는 영문 이름(SPY 등)과 경계가 안 보인다.
+                                  * 바탕은 회색 단계 토큰: 라이트 grey.200(카드 흰색과 약 1.3:1), 다크 grey.700(카드와 약 1.8:1).
+                                  * 글자 대비는 라이트 text.secondary 약 5.7:1, 다크 grey.300 약 6.7:1 (본문 기준 4.5:1 이상)
+                                  */}
+                                <Stack direction="row" alignItems="center" gap={0.75} sx={{flexWrap: 'wrap', minWidth: 0}}>
+                                    <Typography component="h2" variant="subtitle2" sx={{mb: 0}}>
+                                        {loading ? <Skeleton width={120}/> : chartData.title}
+                                    </Typography>
+                                    {!loading && info?.stkCd && (
+                                        <Typography
+                                            component="span"
+                                            variant="caption"
+                                            sx={(theme) => ({
+                                                color: 'text.secondary', bgcolor: 'grey.200',
+                                                fontWeight: 500, borderRadius: '4px', px: 0.75, lineHeight: 1.6,
+                                                ...theme.applyStyles('dark', {color: 'grey.300', bgcolor: 'grey.700'}),
+                                            })}
+                                        >
+                                            {info.stkCd}
+                                        </Typography>
+                                    )}
+                                </Stack>
                                 <Stack direction="row" alignItems="center" gap={0.5}>
                                     {!loading && info?.stkCd && (
                                         <WatchlistAddButton
