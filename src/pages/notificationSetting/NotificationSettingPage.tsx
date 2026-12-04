@@ -27,8 +27,8 @@ const settingGroups: SettingGroup[] = [
     {
         title: '주식 정보 알림',
         items: [
-            {key: 'priceUpEnabled', label: '상승률 알림', description: '관심종목/보유종목 가격이 5%, 10%, 15%, 20% 이상 상승 시'},
-            {key: 'priceDownEnabled', label: '하락률 알림', description: '관심종목/보유종목 가격이 5%, 10%, 15%, 20% 이상 하락 시'},
+            {key: 'priceUpEnabled', label: '상승률 알림', description: '관심종목/보유종목 가격이 5%, 10%, 15%, 20% 이상 상승 시 (미국 주식·코인은 30%까지)'},
+            {key: 'priceDownEnabled', label: '하락률 알림', description: '관심종목/보유종목 가격이 5%, 10%, 15%, 20% 이상 하락 시 (미국 주식·코인은 30%까지)'},
             {key: 'high52wEnabled', label: '52주 최고가 알림', description: '관심종목/보유종목이 52주 최고가를 달성했을 때'},
             {key: 'low52wEnabled', label: '52주 최저가 알림', description: '관심종목/보유종목이 52주 최저가를 달성했을 때'},
             {key: 'upperLimitEnabled', label: '상한가 알림', description: '관심종목/보유종목이 상한가에 도달했을 때'},
