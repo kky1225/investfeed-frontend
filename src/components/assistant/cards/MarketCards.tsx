@@ -14,7 +14,8 @@ import SummaryTiles, {MetricTiles, type MetricTile} from '../SummaryTiles';
 import SectionView from '../SectionView';
 import AssistantBubble from '../AssistantBubble';
 import SectorHeatmap, {HeatmapLegend, type HeatmapTile} from '../../SectorHeatmap';
-import {streakText} from './cardText';
+import {stockCardTitle, streakText} from './cardText';
+import TickerBox from '../../TickerBox';
 import dayjs from 'dayjs';
 import type {
     BriefingPointerPayload, CalendarItemPayload, GlobalIndexPayload, MarketInvestorFlowPayload, MarketSummaryPayload,
@@ -349,15 +350,19 @@ function QuoteProfileRows({q}: { q: StockQuotePayload }) {
 
 /** 종목 1~3개. 1개면 종목명이 제목, 여러 개면 종목별 블록을 쌓는다 (비교) */
 export function StockQuoteCard({p, meta}: { p: StockQuotePayload[]; meta: Meta }) {
-    // 제목은 미국 종목 상세 페이지와 같은 표기 (ETF: 티커 (풀네임), 개별주: 이름 (티커)). 업종은 제목 옆에 작게
-    const nameLink = (q: StockQuotePayload) => (
-        <>
-            <Link component={RouterLink} to={q.link} underline="hover" color="inherit">{q.title ?? q.name}</Link>
-            {q.profile?.sector && (
-                <Typography component="span" variant="caption" color="text.secondary" sx={{ml: 1, fontWeight: 400}}>{q.profile.sector}</Typography>
-            )}
-        </>
-    );
+    // 제목은 미국 종목 상세 페이지와 같은 표기 (이름 + 티커 칸, 1종목·비교 블록 공통). 업종은 티커 칸 뒤에 작게
+    const nameLink = (q: StockQuotePayload) => {
+        const t = stockCardTitle(q);
+        return (
+            <>
+                <Link component={RouterLink} to={q.link} underline="hover" color="inherit">{t.name}</Link>
+                {t.ticker && <TickerBox ticker={t.ticker} sx={{ml: 0.75}}/>}
+                {q.profile?.sector && (
+                    <Typography component="span" variant="caption" color="text.secondary" sx={{ml: 1, fontWeight: 400}}>{q.profile.sector}</Typography>
+                )}
+            </>
+        );
+    };
     if (p.length === 1) {
         return <CardFrame title={nameLink(p[0])} {...meta}><QuoteHeader q={p[0]}/></CardFrame>;
     }

@@ -153,7 +153,10 @@ export interface StockQuotePayload {
     code: string; name: string; market: StockMarket; link: string; currency: string;
     price: number; changeRate: number | null; changeAmount: number | null; volume: number | null;
     high: number | null; low: number | null; high52w: number | null; low52w: number | null;
-    /** 카드 제목(상세형). 미국: ETF "TLT (풀네임)", 개별주 "애플 (AAPL)". 이전에 저장된 카드에는 없다 → name */
+    /**
+     * 카드 제목(상세형). 미국은 풀네임 (ETF 도), 티커는 화면이 옆 칸으로 (2026-12-04).
+     * 그 전에 저장된 미국 카드는 ETF "TLT (풀네임)"·개별주 "애플 (AAPL)", 더 예전 카드에는 없다 → stockCardTitle 이 처리
+     */
     title?: string;
     /** 기준 표기 "10/15(목) 종가"·"10/17(금) 장중"·"현지 10/15(목) 종가". 코인 실시간·이전 카드는 없음 */
     basis?: string | null;
@@ -219,7 +222,7 @@ export interface PortfolioPayload {
 export interface HoldingPayload {
     asOf: string; code: string; name: string; market: StockMarket; link: string; currency: string;
     curPrc: number | null; dayRate: number | null; dayChange: number | null;
-    /** 카드 제목(상세형) — StockQuotePayload.title 과 같은 규칙. 이전에 저장된 카드에는 없다 → name */
+    /** 카드 제목(상세형) — StockQuotePayload.title 과 같은 규칙 (예전 형식도 같음) */
     title?: string;
     brokers: { broker: string; qty: number | null; purPrice: number | null; eval: number | null; evalProfit: number | null; totalRate: number | null }[];
 }

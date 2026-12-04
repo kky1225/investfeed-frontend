@@ -19,6 +19,8 @@ import type {RatioDirection, RebalancingSettingRes} from '../../../type/Rebalanc
 import {goalTypeLabel} from '../../../type/GoalType';
 import {formatAlertPrice, renderChangeAmount} from '../../CustomRender';
 import AccountSummary from '../AccountSummary';
+import TickerBox from '../../TickerBox';
+import {stockCardTitle} from './cardText';
 import {
     cancelAssistantGoalUpdate, cancelAssistantPriceAlert, cancelAssistantPriceAlertDelete, cancelAssistantRebalancingUpdate, confirmAssistantGoalUpdate,
     confirmAssistantPriceAlert, confirmAssistantPriceAlertDelete, confirmAssistantRebalancingUpdate,
@@ -138,9 +140,16 @@ function Cell({label, children}: { label: string; children: ReactNode }) {
  * 칸 순서는 보유 목록 컬럼 순서(수익률·보유수량·매입가·평가금액·평가손익)
  */
 export function HoldingCard({p}: { p: HoldingPayload }) {
+    const t = stockCardTitle(p);
+    const title = (
+        <>
+            <Link component={RouterLink} to={p.link} underline="hover" color="inherit">{t.name}</Link>
+            {t.ticker && <TickerBox ticker={t.ticker} sx={{ml: 0.75}}/>}
+        </>
+    );
     return (
-        // 상단은 종목 시세 카드와 같은 모양 (제목 = 종목명 링크, 큰 현재가 · 등락 금액 · 등락률 칩). "보유" 접두는 뺐다 (2026-10-01)
-        <CardFrame personal title={<Link component={RouterLink} to={p.link} underline="hover" color="inherit">{p.title ?? p.name}</Link>} asOf={p.asOf}>
+        // 상단은 종목 시세 카드와 같은 모양 (제목 = 종목명 링크 + 미국 티커 칸, 큰 현재가 · 등락 금액 · 등락률 칩). "보유" 접두는 뺐다 (2026-10-01)
+        <CardFrame personal title={title} asOf={p.asOf}>
             <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
                 <Typography variant="h5" component="p">{money(p.curPrc, p.currency)}</Typography>
                 {p.dayChange !== null && renderChangeAmount(p.dayChange, p.currency === 'USD' ? '달러' : '원')}

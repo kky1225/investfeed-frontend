@@ -1,4 +1,20 @@
-import type {StockInvestorFlowPayload} from '../../../type/AssistantType';
+import type {StockInvestorFlowPayload, StockMarket} from '../../../type/AssistantType';
+
+/**
+ * 시세·보유 카드 제목 (2026-12-04). 미국은 이름 + 티커 칸 (상세 페이지와 같은 규칙, ETF 도 풀네임), 국내·코인은 이름만.
+ * 예전에 저장된 미국 카드 제목("SPY (풀네임)"·"애플 (AAPL)")에서도 이름을 되살린다.
+ * 제목이 없던 더 예전 카드는 name 을 쓰고, 이름이 티커와 같으면(ETF) 칸을 생략한다
+ */
+export function stockCardTitle(p: { code: string; name: string; market: StockMarket; title?: string }): { name: string; ticker: string | null } {
+    const title = p.title ?? p.name;
+    if (p.market !== 'US') return {name: title, ticker: null};
+    const etfPrefix = `${p.code} (`;
+    const stockSuffix = ` (${p.code})`;
+    let name = title;
+    if (title.startsWith(etfPrefix) && title.endsWith(')')) name = title.slice(etfPrefix.length, -1);
+    else if (title.endsWith(stockSuffix)) name = title.slice(0, -stockSuffix.length);
+    return {name, ticker: name === p.code ? null : p.code};
+}
 
 /**
  * 카드 위 비서 말풍선 문구 (LLM 아님, 카드 데이터로 만드는 고정 문구).

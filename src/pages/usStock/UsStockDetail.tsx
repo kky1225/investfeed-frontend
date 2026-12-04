@@ -30,6 +30,7 @@ import {formatMac, renderChangeAmount} from "../../components/CustomRender.tsx";
 import FreshnessIndicator from "../../components/FreshnessIndicator.tsx";
 import {usePollingQuery} from "../../lib/pollingQuery.ts";
 import {EXCHANGE_LABEL} from "../../lib/exchange.ts";
+import TickerBox from "../../components/TickerBox.tsx";
 
 
 interface UsStockRangeProps {
@@ -371,27 +372,13 @@ const UsStockDetail = () => {
                             <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1}}>
                                 {/*
                                   * 국내 상세 머리와 같은 배치: 좁은 화면에서는 티커가 제목 아래 줄로 내려간다.
-                                  * 티커는 회색 바탕 네모 — 둥근 칩은 등락률 표시와 헷갈리고, 글씨만으로는 영문 이름(SPY 등)과 경계가 안 보인다.
-                                  * 바탕은 회색 단계 토큰: 라이트 grey.200(카드 흰색과 약 1.3:1), 다크 grey.700(카드와 약 1.8:1).
-                                  * 글자 대비는 라이트 text.secondary 약 5.7:1, 다크 grey.300 약 6.7:1 (본문 기준 4.5:1 이상)
+                                  * 티커 칸 모양·대비는 TickerBox 참고
                                   */}
                                 <Stack direction="row" alignItems="center" gap={0.75} sx={{flexWrap: 'wrap', minWidth: 0}}>
                                     <Typography component="h2" variant="subtitle2" sx={{mb: 0}}>
                                         {loading ? <Skeleton width={120}/> : chartData.title}
                                     </Typography>
-                                    {!loading && info?.stkCd && (
-                                        <Typography
-                                            component="span"
-                                            variant="caption"
-                                            sx={(theme) => ({
-                                                color: 'text.secondary', bgcolor: 'grey.200',
-                                                fontWeight: 500, borderRadius: '4px', px: 0.75, lineHeight: 1.6,
-                                                ...theme.applyStyles('dark', {color: 'grey.300', bgcolor: 'grey.700'}),
-                                            })}
-                                        >
-                                            {info.stkCd}
-                                        </Typography>
-                                    )}
+                                    {!loading && info?.stkCd && <TickerBox ticker={info.stkCd}/>}
                                 </Stack>
                                 <Stack direction="row" alignItems="center" gap={0.5}>
                                     {!loading && info?.stkCd && (
