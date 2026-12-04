@@ -8,10 +8,14 @@ import ListItemText from '@mui/material/ListItemText';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Chip from '@mui/material/Chip';
+import CircularProgress from '@mui/material/CircularProgress';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
 import TrendingDownIcon from '@mui/icons-material/TrendingDown';
 import {useNotification} from '../context/NotificationContext';
-import type {Notification} from '../type/NotificationType';
+import type {Notification, NotificationFilter} from '../type/NotificationType';
+import {useLoadMoreOnScroll, useNotificationFeed} from '../lib/notificationFeed';
+
+const UNREAD_FILTER: NotificationFilter = {unreadOnly: true};
 import {getServerNow} from '../lib/serverTime';
 import {getNavigationPath} from '../lib/notificationPath';
 import {isNotificationValueHidden, isUpNotification, notificationDetail} from '../lib/notificationText';
@@ -36,9 +40,12 @@ function formatTime(createdAt: string) {
 
 export default function NotificationPopover({anchorEl, open, onClose}: NotificationPopoverProps) {
     const navigate = useNavigate();
-    const {notifications, handleMarkAsRead, handleMarkAllAsRead} = useNotification();
+    const {unreadCount, handleMarkAsRead, handleMarkAllAsRead} = useNotification();
 
-    const unreadNotifications = notifications.filter(n => !n.isRead);
+    // 안 읽은 알림 전부. 열려 있는 동안만 50건씩 받고, 맨 아래까지 내리면 다음 묶음을 받는다
+    const feed = useNotificationFeed(UNREAD_FILTER, open);
+    const {items: unreadNotifications, isLoading, isError, isFetchingNextPage, canLoadMore, loadMore, loadMoreFailed, retryLoadMore} = feed;
+    const loadMoreRef = useLoadMoreOnScroll(canLoadMore, loadMore);
     const unlocked = useSecondaryAuthUnlocked();
     // 열려 있는 동안 숫자가 빠진 알림이 보이면 상단 자물쇠에 점을 찍어 알린다
     useSecondaryAuthLockedContent('알림의 금액·비중', open && !unlocked && unreadNotifications.some(isNotificationValueHidden));
@@ -75,12 +82,20 @@ export default function NotificationPopover({anchorEl, open, onClose}: Notificat
         >
             <Box sx={{p: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
                 <Typography variant="subtitle1" fontWeight="bold">알림</Typography>
-                {unreadNotifications.length > 0 && (
+                {unreadCount > 0 && (
                     <Button size="small" onClick={handleMarkAll}>모두 읽음</Button>
                 )}
             </Box>
             <Divider/>
-            {unreadNotifications.length === 0 ? (
+            {isLoading ? (
+                <Box sx={{p: 4, textAlign: 'center'}}>
+                    <CircularProgress size={20}/>
+                </Box>
+            ) : isError && unreadNotifications.length === 0 ? (
+                <Box sx={{p: 4, textAlign: 'center'}}>
+                    <Typography variant="body2" color="text.secondary">알림을 불러오지 못했습니다</Typography>
+                </Box>
+            ) : unreadNotifications.length === 0 ? (
                 <Box sx={{p: 4, textAlign: 'center'}}>
                     <Typography variant="body2" color="text.secondary">새로운 알림이 없습니다</Typography>
                 </Box>
@@ -129,6 +144,12 @@ export default function NotificationPopover({anchorEl, open, onClose}: Notificat
                             />
                         </ListItemButton>
                     ))}
+                    <Box ref={loadMoreRef} sx={{py: 1, textAlign: 'center'}}>
+                        {isFetchingNextPage && <CircularProgress size={16}/>}
+                        {loadMoreFailed && (
+                            <Button size="small" onClick={retryLoadMore}>다시 불러오기</Button>
+                        )}
+                    </Box>
                 </List>
             )}
             <Divider/>

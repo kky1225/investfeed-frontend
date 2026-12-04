@@ -1,19 +1,25 @@
 import type {AxiosRequestConfig} from "axios";
 import api from "../../axios.ts";
 import type {ApiResponse} from "../../type/AuthType";
-import type {Notification, PriceTarget, PriceTargetCreateReq, PriceTargetUpdateReq} from "../../type/NotificationType.ts";
+import type {NotificationListParams, NotificationPage, PriceTarget, PriceTargetCreateReq, PriceTargetUpdateReq} from "../../type/NotificationType.ts";
 import type {NotificationSettingReq, NotificationSettingRes} from "../../type/NotificationSettingType.ts";
 
-export const fetchNotifications = async (assetType?: string, config?: AxiosRequestConfig): Promise<ApiResponse<Notification[]>> => {
-    const params = assetType ? {assetType} : {};
-    const res = await api.get<ApiResponse<Notification[]>>("/notifications", {...config, params});
+/** 서버가 받는 형태로: 종류 목록은 쉼표로 잇고, 비어 있는 조건은 뺀다 */
+const toQuery = ({types, keyword, unreadOnly, ...rest}: NotificationListParams) => ({
+    ...rest,
+    types: types?.length ? types.join(',') : undefined,
+    keyword: keyword?.trim() || undefined,
+    unreadOnly: unreadOnly || undefined,
+});
+
+export const fetchNotifications = async (params: NotificationListParams, config?: AxiosRequestConfig): Promise<ApiResponse<NotificationPage>> => {
+    const res = await api.get<ApiResponse<NotificationPage>>("/notifications", {...config, params: toQuery(params)});
     return res.data;
 };
 
 /** 2차 인증 경로. 목표 금액·리밸런싱 비중까지 담긴 알림 목록 (fetchNotifications 는 이 숫자를 빼고 준다) */
-export const fetchSecureNotifications = async (assetType?: string, config?: AxiosRequestConfig): Promise<ApiResponse<Notification[]>> => {
-    const params = assetType ? {assetType} : {};
-    const res = await api.get<ApiResponse<Notification[]>>("/notifications/secure", {...config, params});
+export const fetchSecureNotifications = async (params: NotificationListParams, config?: AxiosRequestConfig): Promise<ApiResponse<NotificationPage>> => {
+    const res = await api.get<ApiResponse<NotificationPage>>("/notifications/secure", {...config, params: toQuery(params)});
     return res.data;
 };
 

@@ -19,6 +19,28 @@ export interface Notification {
     link?: string | null;
 }
 
+/** 알림 목록 한 묶음 (최신순 50건). nextCursor 가 있으면 before=nextCursor 로 다음 묶음을 받는다 */
+export interface NotificationPage {
+    items: Notification[];
+    nextCursor: number | null;
+}
+
+export type NotificationPeriod = 'TODAY' | 'WEEK' | 'MONTH';
+
+/** 알림 목록 조건. 서버가 걸러서 준다 */
+export interface NotificationFilter {
+    assetType?: AssetType;
+    types?: NotificationType[];
+    period?: NotificationPeriod;
+    keyword?: string;           // 종목명 부분 일치 (대소문자 무시)
+    unreadOnly?: boolean;
+}
+
+export interface NotificationListParams extends NotificationFilter {
+    before?: number;            // 이 id 보다 오래된 묶음
+    after?: number;             // 이 id 보다 새로운 알림 전부
+}
+
 export interface PriceTarget {
     id: number;
     assetType: AssetType;

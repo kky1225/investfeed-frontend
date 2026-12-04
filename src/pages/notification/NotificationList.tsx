@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {requireOk} from '../../lib/apiResponse';
 import {getServerNow} from '../../lib/serverTime';
@@ -23,6 +23,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import Divider from '@mui/material/Divider';
 import Skeleton from '@mui/material/Skeleton';
 import Stack from '@mui/material/Stack';
+import CircularProgress from '@mui/material/CircularProgress';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -35,7 +36,8 @@ import NotificationsNoneIcon from '@mui/icons-material/NotificationsNone';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import {useNotification} from '../../context/NotificationContext';
 import {fetchPriceTargets, deletePriceTarget} from '../../api/notification/NotificationApi';
-import type {Notification, AssetType, PriceTarget} from '../../type/NotificationType';
+import type {Notification, AssetType, NotificationFilter, NotificationPeriod, NotificationType, PriceTarget} from '../../type/NotificationType';
+import {useLoadMoreOnScroll, useNotificationFeed} from '../../lib/notificationFeed';
 import FreshnessIndicator from '../../components/FreshnessIndicator';
 import {formatAlertPrice} from '../../components/CustomRender';
 import {getNavigationPath} from '../../lib/notificationPath';
@@ -44,36 +46,17 @@ import {useSecondaryAuthLockedContent, useSecondaryAuthUnlocked} from '../../lib
 
 type TabFilter = 'ALL' | AssetType;
 type TypeFilter = 'ALL' | '가격' | '목표' | '리밸런싱' | 'API_KEY';
-type PeriodFilter = 'ALL' | 'TODAY' | 'WEEK' | 'MONTH';
+type PeriodFilter = 'ALL' | NotificationPeriod;
 
-function matchesTypeFilter(notificationType: string, filter: TypeFilter): boolean {
-    if (filter === 'ALL') return true;
-    if (filter === '가격') return ['PRICE', 'TRADE', 'TARGET_PRICE'].includes(notificationType);
-    if (filter === '목표') return notificationType === 'GOAL';
-    if (filter === '리밸런싱') return notificationType === 'REBALANCING';
-    if (filter === 'API_KEY') return notificationType === 'API_KEY';
-    return true;
-}
+/** 종류 필터 → 서버에 보낼 알림 종류 */
+const TYPE_FILTER_TYPES: Record<Exclude<TypeFilter, 'ALL'>, NotificationType[]> = {
+    '가격': ['PRICE', 'TRADE', 'TARGET_PRICE'],
+    '목표': ['GOAL'],
+    '리밸런싱': ['REBALANCING'],
+    'API_KEY': ['API_KEY'],
+};
 
-function matchesPeriod(createdAt: string, period: PeriodFilter): boolean {
-    if (period === 'ALL') return true;
-    const d = new Date(createdAt);
-    const now = new Date(getServerNow());
-    if (period === 'TODAY') {
-        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-    }
-    if (period === 'WEEK') {
-        const sevenDaysAgo = new Date(now);
-        sevenDaysAgo.setDate(now.getDate() - 7);
-        return d >= sevenDaysAgo;
-    }
-    if (period === 'MONTH') {
-        const thirtyDaysAgo = new Date(now);
-        thirtyDaysAgo.setDate(now.getDate() - 30);
-        return d >= thirtyDaysAgo;
-    }
-    return true;
-}
+const SEARCH_DEBOUNCE_MS = 300;
 
 function formatDate(dateStr: string) {
     const date = new Date(dateStr);
@@ -106,12 +89,18 @@ function groupByDate(notifications: Notification[]): Map<string, Notification[]>
 
 export default function NotificationList() {
     const navigate = useNavigate();
-    const {notifications, loading, lastUpdated, pollError, handleMarkAsRead, handleMarkAllAsRead} = useNotification();
+    const {unreadCount, handleMarkAsRead, handleMarkAllAsRead} = useNotification();
     const [tabFilter, setTabFilter] = useState<TabFilter>('ALL');
     const [unreadOnly, setUnreadOnly] = useState(false);
     const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
     const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('ALL');
     const [searchQuery, setSearchQuery] = useState('');
+    // 검색어는 입력이 멈춘 뒤에 서버로 보낸다 (글자마다 요청하지 않도록)
+    const [keyword, setKeyword] = useState('');
+    useEffect(() => {
+        const timer = setTimeout(() => setKeyword(searchQuery.trim()), SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
     const [priceTargetDialogOpen, setPriceTargetDialogOpen] = useState(false);
     const [moreMenuAnchor, setMoreMenuAnchor] = useState<HTMLElement | null>(null);
     const unlocked = useSecondaryAuthUnlocked();
@@ -147,18 +136,22 @@ export default function NotificationList() {
         navigate(getNavigationPath(notification));
     };
 
-    const tabFiltered = tabFilter === 'ALL' ? notifications : notifications.filter(n => n.assetType === tabFilter);
-    const typeFiltered = tabFiltered.filter(n => matchesTypeFilter(n.type, typeFilter));
-    const periodFiltered = typeFiltered.filter(n => matchesPeriod(n.createdAt, periodFilter));
-    const query = searchQuery.trim().toLowerCase();
-    const searched = query
-        ? periodFiltered.filter(n => (n.assetName ?? '').toLowerCase().includes(query))
-        : periodFiltered;
-    const filtered = unreadOnly ? searched.filter(n => !n.isRead) : searched;
+    // 조건은 서버가 걸러서 50건씩 준다. 맨 아래까지 내리면 다음 묶음을 받는다
+    const filter: NotificationFilter = {
+        assetType: tabFilter === 'ALL' ? undefined : tabFilter,
+        types: typeFilter === 'ALL' ? undefined : TYPE_FILTER_TYPES[typeFilter],
+        period: periodFilter === 'ALL' ? undefined : periodFilter,
+        keyword: keyword || undefined,
+        unreadOnly: unreadOnly || undefined,
+    };
+    const feed = useNotificationFeed(filter, true);
+    const {items: filtered, isLoading: loading, lastUpdated, pollError, isFetchingNextPage, canLoadMore, loadMore, loadMoreFailed, retryLoadMore} = feed;
+    const loadMoreRef = useLoadMoreOnScroll(canLoadMore, loadMore);
     const grouped = groupByDate(filtered);
     // 숫자가 빠진 알림이 보이면 상단 자물쇠에 점을 찍어 알린다
     useSecondaryAuthLockedContent('알림의 금액·비중', !unlocked && filtered.some(isNotificationValueHidden));
-    const hasUnread = tabFiltered.some(n => !n.isRead);
+    // 모두 읽음은 탭·조건과 상관없이 전체를 읽음 처리하므로, 전체 안 읽은 개수로 보여 준다
+    const hasUnread = unreadCount > 0;
 
     return (
         <Box sx={{width: '100%', maxWidth: 700, mx: 'auto'}}>
@@ -402,6 +395,14 @@ export default function NotificationList() {
                         <Divider/>
                     </Box>
                 ))
+            )}
+            {!loading && filtered.length > 0 && (
+                <Box ref={loadMoreRef} sx={{py: 2, textAlign: 'center'}}>
+                    {isFetchingNextPage && <CircularProgress size={20}/>}
+                    {loadMoreFailed && (
+                        <Button size="small" onClick={retryLoadMore}>다시 불러오기</Button>
+                    )}
+                </Box>
             )}
         </Box>
     );

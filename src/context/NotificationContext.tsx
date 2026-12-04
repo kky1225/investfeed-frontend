@@ -4,39 +4,20 @@ import {requireOk} from '../lib/apiResponse';
 import {wsUrl} from '../lib/wsUrl';
 import {LOGGED_OUT_CODE, REPLACED_CODE, notifyReplaced} from '../lib/reconnectingSocket';
 import {useAuth} from './AuthContext';
-import {isAxiosError} from 'axios';
-import {usePollingQuery, type PollingFetcher} from '../lib/pollingQuery';
+import {usePollingQuery} from '../lib/pollingQuery';
 import {isSecondaryAuthUnlocked, useSecondaryAuthUnlocked} from '../lib/secondaryAuth';
-import {fetchNotifications, fetchSecureNotifications, fetchUnreadCount, markAsRead, markAllAsRead} from '../api/notification/NotificationApi';
+import {
+    NOTIFICATION_FEED_KEY, hasPrivateValues, insertIntoFeeds, markAllReadInFeeds, markReadInFeeds, stripPrivateInFeeds,
+} from '../lib/notificationFeed';
+import {fetchUnreadCount, markAsRead, markAllAsRead} from '../api/notification/NotificationApi';
 import type {Notification} from '../type/NotificationType';
 
-/** 2차 인증 뒤에만 숫자가 오는 알림 (목표 금액, 리밸런싱 비중) */
-const hasPrivateValues = (notification: Notification) => notification.type === 'GOAL' || notification.type === 'REBALANCING';
-
 /**
- * 2차 인증된 동안에는 목표 금액·리밸런싱 비중까지 담긴 목록을, 아니면 숫자가 빠진 목록을 받는다.
- * 서버에서 2차 인증이 먼저 끝났으면(403) 창을 띄우지 않고 숫자가 빠진 목록으로 되돌린다. 상단 자물쇠는 axios.ts 가 잠김으로 맞춘다.
+ * 안 읽은 개수·실시간 알림(웹소켓)·읽음 처리. 알림 목록은 화면마다 조건별로 나눠 받는다 (lib/notificationFeed.ts).
+ * 웹소켓으로 온 알림과 읽음 처리는 들고 있는 목록 캐시에 바로 반영한다.
  */
-const fetchNotificationList: PollingFetcher<Notification[]> = async (config) => {
-    if (!isSecondaryAuthUnlocked()) return fetchNotifications(undefined, config);
-    try {
-        const res = await fetchSecureNotifications(undefined, {...config, secondaryAuthSilent: true});
-        // 받는 사이 잠겼으면 숫자를 지운다. 첫 조회처럼 들고 있던 목록이 없으면 잠길 때 이 요청이 취소되지 않고 그대로 도착한다
-        if (isSecondaryAuthUnlocked() || !res.result) return res;
-        return {...res, result: res.result.map(n => hasPrivateValues(n) ? {...n, threshold: null, fluRt: null} : n)};
-    } catch (error) {
-        if (!isAxiosError(error) || error.response?.status !== 403) throw error;
-        return fetchNotifications(undefined, config);
-    }
-};
-
 interface NotificationContextType {
-    notifications: Notification[];
     unreadCount: number;
-    loading: boolean;
-    lastUpdated: Date | null;
-    pollError: boolean;
-    loadNotifications: (silent?: boolean) => Promise<boolean>;
     refreshAll: (silent?: boolean) => Promise<boolean>;
     handleMarkAsRead: (id: number) => Promise<void>;
     handleMarkAllAsRead: () => Promise<void>;
@@ -44,20 +25,12 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | null>(null);
 
-const NOTIFICATIONS_KEY = ['notifications'] as const;
 const UNREAD_COUNT_KEY = ['notifications', 'unreadCount'] as const;
 
 export function NotificationProvider({children}: { children: ReactNode }) {
     const {isAuthenticated} = useAuth();
     const queryClient = useQueryClient();
     const wsRef = useRef<WebSocket | null>(null);
-
-    // 알림 목록 — 인증된 경우에만 1분 폴링
-    const notificationsQuery = usePollingQuery<Notification[]>(
-        NOTIFICATIONS_KEY,
-        fetchNotificationList,
-        {enabled: isAuthenticated, fallback: []},
-    );
 
     // 2차 인증이 되거나 풀리면 목록을 다시 받는다. 풀렸을 때는 받기 전에 들고 있던 숫자부터 지운다
     const unlocked = useSecondaryAuthUnlocked();
@@ -66,11 +39,8 @@ export function NotificationProvider({children}: { children: ReactNode }) {
         if (prevUnlockedRef.current === unlocked) return;
         prevUnlockedRef.current = unlocked;
         if (!isAuthenticated) return;
-        if (!unlocked) {
-            queryClient.setQueryData<Notification[] | null>(NOTIFICATIONS_KEY, (prev) => prev?.map(n =>
-                hasPrivateValues(n) ? {...n, threshold: null, fluRt: null} : n));
-        }
-        void queryClient.invalidateQueries({queryKey: NOTIFICATIONS_KEY, exact: true});
+        if (!unlocked) stripPrivateInFeeds(queryClient);
+        void queryClient.invalidateQueries({queryKey: NOTIFICATION_FEED_KEY});
     }, [unlocked, isAuthenticated, queryClient]);
 
     // 미읽음 카운트 — 인증된 경우에만 1분 폴링
@@ -80,27 +50,13 @@ export function NotificationProvider({children}: { children: ReactNode }) {
         {enabled: isAuthenticated, fallback: 0},
     );
 
-    const notifications: Notification[] = notificationsQuery.data ?? [];
     const unreadCount: number = unreadCountQuery.data ?? 0;
-    const loading = notificationsQuery.isLoading;
-    const lastUpdated = notificationsQuery.lastUpdated;
-    const pollError = notificationsQuery.pollError;
 
-    // 기존 외부 인터페이스 호환을 위한 wrapper
-    const loadNotifications = useCallback(async (_silent: boolean = false) => {
-        try {
-            await queryClient.refetchQueries({queryKey: NOTIFICATIONS_KEY});
-            return true;
-        } catch (error) {
-            console.error(error);
-            return false;
-        }
-    }, [queryClient]);
-
+    // 종 아이콘을 누를 때: 안 읽은 개수를 다시 받고, 목록은 다시 받을 대상으로 표시 (보고 있는 목록은 바로 다시 받는다)
     const refreshAll = useCallback(async (_silent: boolean = false) => {
         try {
             await Promise.all([
-                queryClient.refetchQueries({queryKey: NOTIFICATIONS_KEY}),
+                queryClient.invalidateQueries({queryKey: NOTIFICATION_FEED_KEY}),
                 queryClient.refetchQueries({queryKey: UNREAD_COUNT_KEY}),
             ]);
             return true;
@@ -116,15 +72,11 @@ export function NotificationProvider({children}: { children: ReactNode }) {
             return id;
         },
         onSuccess: (id) => {
-            queryClient.setQueryData<Notification[] | null>(NOTIFICATIONS_KEY, (prev) => {
-                if (!prev) return prev;
-                return prev.map(n => n.id === id ? {...n, isRead: true} : n);
-            });
+            markReadInFeeds(queryClient, id);
             queryClient.setQueryData<number | null>(UNREAD_COUNT_KEY, (prev) => {
                 if (prev == null) return prev;
                 return Math.max(0, prev - 1);
             });
-            queryClient.invalidateQueries({queryKey: NOTIFICATIONS_KEY});
             queryClient.invalidateQueries({queryKey: UNREAD_COUNT_KEY});
         },
     });
@@ -134,12 +86,8 @@ export function NotificationProvider({children}: { children: ReactNode }) {
             requireOk(await markAllAsRead(), '전체 알림 읽음 처리');
         },
         onSuccess: () => {
-            queryClient.setQueryData<Notification[] | null>(NOTIFICATIONS_KEY, (prev) => {
-                if (!prev) return prev;
-                return prev.map(n => ({...n, isRead: true}));
-            });
+            markAllReadInFeeds(queryClient);
             queryClient.setQueryData<number | null>(UNREAD_COUNT_KEY, () => 0);
-            queryClient.invalidateQueries({queryKey: NOTIFICATIONS_KEY});
             queryClient.invalidateQueries({queryKey: UNREAD_COUNT_KEY});
         },
     });
@@ -175,17 +123,14 @@ export function NotificationProvider({children}: { children: ReactNode }) {
             ws.onmessage = (event) => {
                 try {
                     const notification: Notification = JSON.parse(event.data);
-                    queryClient.setQueryData<Notification[] | null>(NOTIFICATIONS_KEY, (prev) => {
-                        if (!prev) return [notification];
-                        return [notification, ...prev];
-                    });
+                    insertIntoFeeds(queryClient, notification);
                     queryClient.setQueryData<number | null>(UNREAD_COUNT_KEY, (prev) => {
                         if (prev == null) return 1;
                         return prev + 1;
                     });
                     // 실시간 알림은 늘 숫자가 빠진 채 온다. 2차 인증된 동안이면 숫자가 담긴 목록을 다시 받는다
                     if (hasPrivateValues(notification) && isSecondaryAuthUnlocked()) {
-                        void queryClient.invalidateQueries({queryKey: NOTIFICATIONS_KEY, exact: true});
+                        void queryClient.invalidateQueries({queryKey: NOTIFICATION_FEED_KEY});
                     }
                 } catch (error) {
                     console.error(error);
@@ -215,7 +160,7 @@ export function NotificationProvider({children}: { children: ReactNode }) {
                     reconnectAttempt++;
                     reconnectTimer = setTimeout(() => {
                         // 재연결 시 최신 데이터 동기화 후 connect
-                        queryClient.invalidateQueries({queryKey: NOTIFICATIONS_KEY});
+                        queryClient.invalidateQueries({queryKey: NOTIFICATION_FEED_KEY});
                         queryClient.invalidateQueries({queryKey: UNREAD_COUNT_KEY});
                         connect();
                     }, delay);
@@ -235,12 +180,7 @@ export function NotificationProvider({children}: { children: ReactNode }) {
 
     return (
         <NotificationContext.Provider value={{
-            notifications,
             unreadCount,
-            loading,
-            lastUpdated,
-            pollError,
-            loadNotifications,
             refreshAll,
             handleMarkAsRead,
             handleMarkAllAsRead,
