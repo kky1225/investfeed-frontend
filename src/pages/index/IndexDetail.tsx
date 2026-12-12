@@ -281,11 +281,12 @@ const IndexDetail = () => {
     const baseSectChartData = useMemo<CustomIndexDetailLineChartProps>(() => {
         if (!result) return INITIAL_CHART_DATA;
         try {
-            const {indexInfo, chartList} = result;
+            const {indexInfo} = result;
 
             // 차트는 캔들 차트가 따로 그린다. 여기서는 머리의 가격·등락·시각만 만든다.
             // 기준 시각 문구는 주요 지수·대시보드와 같은 규칙. 만들 수 없으면 '-' (받아 온 시각을 대신 표시)
-            const today = indexAsOfLabel(chartList[0]?.dt?.substring(0, 8), indexInfo.tmN) ?? '-';
+            // 날짜는 서버가 시세와 함께 준 일자를 쓴다. 캔들 날짜는 주·월·년봉에서 기간의 첫날이라 쓰지 않는다
+            const today = indexAsOfLabel(indexInfo.dt, indexInfo.tmN) ?? '-';
 
             return {
                 id: indexInfo.indsCd,

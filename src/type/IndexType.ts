@@ -66,6 +66,8 @@ export interface IndexInfo {
     lowPric: string,
     _250hgst: string,
     _250lwst: string,
+    // 시세 기준 일자(yyyyMMdd). 차트 종류와 상관없이 마지막 거래일. 받지 못하면 null
+    dt: string | null,
     tmN: string | null,
     indNetprps: string,
     frgnrNetprps: string,
