@@ -56,13 +56,23 @@ export class ViewSync {
 export interface ChartViewLink {
     publish: (span: ViewSpan) => void,      // 사용자가 이 차트를 확대·이동하면 부른다
     subscribe: (apply: (span: ViewSpan) => void) => () => void,     // 다른 차트의 구간을 이 차트 기준으로 받는다
+    // 마지막으로 받은 구간을 지금 캔들 기준으로 다시 넘긴다(subscribe 의 apply 로). 과거 캔들이 붙어 구간 끝을 다시 구할 때 쓴다.
+    // 받은 구간 하나에 MAX_REAPPLY 번까지만 다시 넘긴다
+    reapply: () => void,
 }
 
 const same = (time: number) => time;
 
+// 받은 구간 하나를 과거 구간이 붙을 때마다 다시 맞추는 최대 횟수(날짜로 이동의 MAX_JUMP_PAGES 와 같은 기준).
+// 짧은 주기가 긴 기간을 따라가면 과거 구간을 끝없이 이어 받으므로 막는다. 넘으면 받은 데까지만 보여 준다
+const MAX_REAPPLY = 20;
+
 /** sync 에 참여하는 차트 하나의 통로를 만든다. 캔들·주기는 부를 때마다 target 에서 읽는다 */
 export const createViewLink = (sync: ViewSync, target: () => LinkTarget): ChartViewLink => {
     const source = Symbol('chart');
+    let received: ViewLink | null = null;       // 다른 차트에서 마지막으로 받은 구간
+    let reapplied = 0;                          // received 를 다시 맞춘 횟수
+    let applyReceived: ((link: ViewLink) => void) | null = null;
     return {
         publish: span => {
             const {interval, conversion} = target();
@@ -77,18 +87,35 @@ export const createViewLink = (sync: ViewSync, target: () => LinkTarget): ChartV
                 blank: span.blank,
             });
         },
-        subscribe: apply => sync.subscribe(link => {
-            if (link.source === source) return;
-            const {candles, interval, conversion} = target();
-            if (candles.length === 0) return;
-            const fromShared = link.kind === 'moment' && conversion ? conversion.fromMoment : same;
-            apply({
-                left: edgeAt(candles, interval, fromShared(link.from)),
-                right: edgeAt(candles, interval, fromShared(link.to)),
-                latest: link.latest,
-                blank: link.blank,
+        subscribe: apply => {
+            const applyLink = (link: ViewLink) => {
+                const {candles, interval, conversion} = target();
+                if (candles.length === 0) return;
+                const fromShared = link.kind === 'moment' && conversion ? conversion.fromMoment : same;
+                apply({
+                    left: edgeAt(candles, interval, fromShared(link.from)),
+                    right: edgeAt(candles, interval, fromShared(link.to)),
+                    latest: link.latest,
+                    blank: link.blank,
+                });
+            };
+            applyReceived = applyLink;
+            const unsubscribe = sync.subscribe(link => {
+                if (link.source === source) return;
+                received = link;
+                reapplied = 0;
+                applyLink(link);
             });
-        }),
+            return () => {
+                unsubscribe();
+                if (applyReceived === applyLink) applyReceived = null;
+            };
+        },
+        reapply: () => {
+            if (!received || !applyReceived || reapplied >= MAX_REAPPLY) return;
+            reapplied += 1;
+            applyReceived(received);
+        },
     };
 };
 

@@ -611,10 +611,13 @@ const CandleChart = ({
         const engine = engineRef.current;
         if (!engine || !viewLink) return;
         engine.onViewMove = viewLink.publish;
+        // 옮겨 온 구간을 보던 중에 과거 캔들이 붙으면 그 구간을 새 캔들로 다시 맞춘다
+        engine.onLinkedViewStale = viewLink.reapply;
         const unsubscribe = viewLink.subscribe(span => engine.setLinkedView(span));
         return () => {
             unsubscribe();
             engine.onViewMove = null;
+            engine.onLinkedViewStale = null;
         };
     }, [viewLink]);
 

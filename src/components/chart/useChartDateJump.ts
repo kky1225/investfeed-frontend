@@ -75,6 +75,9 @@ export const useChartDateJump = (
                 ? `${limit} 선이 있는 곳까지 가지 못했습니다. 더 긴 주기로 바꿔 보세요.`
                 : `${limit} ${fromFirst}. 더 긴 주기로 바꿔 보세요.`);
         } else {
+            // 과거 구간을 받는 동안 기간 연동으로 받은 구간으로 되돌아가지 않게 한다.
+            // (받지 않고 바로 옮기는 경우는 옮길 때 따라가기가 꺼지고, 옮기지 않으면 그대로 따라간다)
+            engineRef.current?.stopFollowingLinkedView();
             setJump({...active, waiting: true});
             loadOlder().then(received => {
                 // 그사이 다른 날짜로 다시 옮기기 시작했거나 그만두었으면 건드리지 않는다.

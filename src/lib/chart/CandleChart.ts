@@ -141,6 +141,7 @@ export class CandleChartEngine {
 
     private candleInterval: CandleInterval | null = null;   // 캔들 한 개가 담는 기간. 미래 칸 간격과 남은 시간에 쓴다
     private countdownOn = false;                            // 분봉에서 남은 시간을 적을지
+    private followsLinkedView = false;      // 다른 차트에서 옮겨 온 구간을 보는 중인지 (사용자가 움직이거나 기본 보기로 돌아가면 false)
     private countdownTimer = 0;
     private countdownText: string | null = null;            // 마지막으로 그린 남은 시간
 
@@ -214,6 +215,11 @@ export class CandleChartEngine {
      * 다른 차트가 setLinkedView 로 받아 같은 기간을 보여 준다. setLinkedView 로 옮긴 것은 알리지 않는다.
      */
     onViewMove: ((span: ViewSpan) => void) | null = null;
+    /**
+     * setLinkedView 로 옮겨 온 구간을 보는 중(그 뒤로 사용자가 이 차트를 움직이지 않음)에 과거 캔들이 앞에 붙으면 알린다.
+     * 바깥에서 마지막으로 받은 구간을 새 캔들 기준으로 다시 setLinkedView 한다.
+     */
+    onLinkedViewStale: (() => void) | null = null;
 
     private readonly drawingLayer = new DrawingLayer({
         layout: () => this.layout,
@@ -314,6 +320,9 @@ export class CandleChartEngine {
         this.futureUnit = timeUnit;
         this.drawingLayer.candlesChanged();
         this.scheduleDraw();
+        // 다른 차트에서 옮겨 온 구간을 보던 중에 과거 캔들이 붙으면, 받아 둔 캔들 밖이라 어림했던 왼쪽 끝을
+        // 실제 캔들로 다시 맞추도록 알린다. 누르고 있는 중이면 끌기 시작점과 어긋나 화면이 튀므로 맞추지 않는다
+        if (prepended > 0 && this.followsLinkedView && !this.gesture) this.onLinkedViewStale?.();
     }
 
     /**
@@ -440,7 +449,13 @@ export class CandleChartEngine {
             : this.logicalOf(span.right);
         if (left === null || right === null || right <= left) return;
         this.view = clampView(fittedView(left, right, this.plotWidth()).view, this.candles.length, this.plotWidth());
+        this.followsLinkedView = true;
         this.scheduleDraw();
+    }
+
+    /** 다른 차트에서 옮겨 온 구간을 더 따라가지 않는다. 이 차트에서 날짜로 이동을 시작할 때 부른다 */
+    stopFollowingLinkedView() {
+        this.followsLinkedView = false;
     }
 
     /** 구간 끝을 이 차트의 순번(소수)으로 바꾼다. 기준 캔들이 없으면 null */
@@ -735,6 +750,7 @@ export class CandleChartEngine {
     /** 드래그·확대한 상태를 버리고 기본 보기로 돌아간다. 다른 종목·주기로 바뀔 때 부른다. */
     resetView() {
         this.view = null;
+        this.followsLinkedView = false;
         this.priceZoom = 1;
         this.priceShift = 0;
         this.scheduleDraw();
@@ -1438,6 +1454,7 @@ export class CandleChartEngine {
         const plotWidth = this.plotWidth();
         const next = clampView(view, this.candles.length, plotWidth);
         this.view = next;
+        this.followsLinkedView = false;
         this.scheduleDraw();
         if (this.onViewMove && this.candles.length > 0) {
             const bars = plotWidth / next.spacing;
