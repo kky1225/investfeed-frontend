@@ -84,11 +84,6 @@ export const candleIntervalOf = (chartType: string): CandleInterval => {
     return interval;
 };
 
-/** 차트에 넘길 기간. 캔들 마감까지 남은 시간을 적지 않는 종류면 넘기지 않는다 */
-export const countdownIntervalOf = (market: ChartMarket, chartType: string): CandleInterval | undefined => (
-    MARKET_CHART_RULES[market].countdown ? candleIntervalOf(chartType) : undefined
-);
-
 /** 그린 선과 목표가 알림을 저장하는 기준 */
 export const chartStorageOf = (market: ChartMarket, code: string): { assetType: AssetType, assetCode: string } => {
     const rule = MARKET_CHART_RULES[market];

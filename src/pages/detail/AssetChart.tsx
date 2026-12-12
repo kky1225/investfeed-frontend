@@ -19,7 +19,7 @@ import {requireOk} from "../../lib/apiResponse.ts";
 import {fetchPriceTargets, updatePriceTarget} from "../../api/notification/NotificationApi.ts";
 import type {PriceTarget} from "../../type/NotificationType.ts";
 import {
-    candleIntervalOf, ChartMarket, chartStorageOf, countdownIntervalOf, isMinuteChart, MARKET_CHART_RULES, minuteChartType,
+    candleIntervalOf, ChartMarket, chartStorageOf, isMinuteChart, MARKET_CHART_RULES, minuteChartType,
     minutesOf, timeUnitOf,
 } from "./assetChart.ts";
 import {
@@ -337,7 +337,8 @@ const AssetChart = ({
                     <CandleChart
                         candles={fullCandles}
                         timeUnit={timeUnitOf(shownType)}
-                        interval={countdownIntervalOf(market, shownType)}
+                        interval={candleIntervalOf(shownType)}
+                        countdown={rule.countdown}
                         sessionDay={rule.sessionDay}
                         seriesKey={seriesKey}
                         assetType={storage.assetType}

@@ -1,9 +1,10 @@
-import {Candle, TimeUnit} from "./types.ts";
+import {Candle, CandleInterval, TimeUnit} from "./types.ts";
 
 // 마지막 캔들 뒤(미래 구간)의 칸이 어느 시각인지 어림한다. 십자선·수직선의 시각 라벨과, 미래 구간에 그린 점의 자리 찾기에 쓴다.
 // 시장 정보를 따로 받지 않고 받아 둔 캔들에서 읽어 낸다.
 // - 주말에 캔들이 있었으면 주말에도 열리는 시장(코인), 없었으면 주말을 건너뛴다.
-// - 분봉은 날마다 첫 캔들과 마지막 캔들의 시각에서 장 시작·끝을 읽고, 장이 끝나면 다음 날 장 시작으로 넘어간다.
+// - 분봉은 지난 며칠 동안 캔들이 있었던 시각으로 하루의 칸 시각표를 만들고(장 시작·끝, 동시호가처럼 쉬는 시간),
+//   장이 끝나면 다음 날 장 시작으로 넘어간다. 칸 간격은 받은 분봉 단위를 쓴다.
 // 공휴일은 알 수 없어 평일로 본다.
 
 const SAMPLE_SIZE = 400;        // 규칙을 읽어 낼 최근 캔들 수
@@ -11,6 +12,9 @@ const MINUTE_SAMPLE_SIZE = 2000;    // 분봉은 이틀 이상이 들어가야 �
 const MULTI_DAY_GAP_MS = 3 * 24 * 60 * 60 * 1000;   // 캔들 간격이 이보다 길면 주봉
 const DAY_MINUTES = 24 * 60;
 const MINUTE_MS = 60_000;
+// 분봉에서 지난 며칠 내내 캔들이 없던 시간이 이보다 길면 장이 쉬는 시간으로 보고 미래 칸을 두지 않는다 (분).
+// 국내 마감 동시호가(15:20~15:30)는 넘고, 거래가 드문 종목에서 몇 분씩 빠진 칸은 채우는 길이
+const MIN_BREAK_MINUTES = 5;
 // 미래 구간에서 한 칸씩 시각을 구하는 칸 수의 상한. 이보다 먼 칸은 마지막 몇 칸의 평균 간격으로 늘려 계산한다
 // (분봉에서 몇 달 뒤 날짜를 볼 때 등). 캔들이 바뀔 때마다 다시 구하므로 크게 잡지 않는다
 const MAX_FUTURE_STEPS = 5_000;
@@ -52,9 +56,11 @@ type Step = (date: Date) => Date;
  * candles 로 미래 구간의 칸과 시각 사이 변환을 만든다. 구한 시각은 모아 두고 다시 쓴다.
  * 캔들의 시각 구성(개수·마지막 시각·주기)이 바뀌면 다시 만든다
  */
-export const createFutureTimeline = (candles: Candle[], timeUnit: TimeUnit): FutureTimeline => {
+export const createFutureTimeline = (
+    candles: Candle[], timeUnit: TimeUnit, interval: CandleInterval | null,
+): FutureTimeline => {
     if (candles.length < 2) return {timeAt: () => null, stepsAt: () => null};
-    const step = stepOf(candles, timeUnit);
+    const step = stepOf(candles, timeUnit, interval?.unit === 'minute' ? interval.count : null);
     const times: number[] = [];     // times[n] = 마지막 캔들에서 n+1 칸 뒤의 시각
     const lastTime = candles[candles.length - 1].time;
     let date = new Date(lastTime);
@@ -103,7 +109,7 @@ export const createFutureTimeline = (candles: Candle[], timeUnit: TimeUnit): Fut
     };
 };
 
-const stepOf = (candles: Candle[], timeUnit: TimeUnit): Step => {
+const stepOf = (candles: Candle[], timeUnit: TimeUnit, minutes: number | null): Step => {
     const recent = candles.slice(-SAMPLE_SIZE);
     switch (timeUnit) {
         case 'year':
@@ -119,45 +125,89 @@ const stepOf = (candles: Candle[], timeUnit: TimeUnit): Step => {
             return date => nextTradingDay(date, weekendOpen);
         }
         case 'minute':
-            return minuteStep(candles.slice(-MINUTE_SAMPLE_SIZE));
+            return minuteStep(candles.slice(-MINUTE_SAMPLE_SIZE), minutes);
     }
 };
 
-/** 분봉: 캔들 간격씩 나아가고, 장 마지막 캔들 뒤면 다음 거래일의 장 시작으로 넘어간다 */
-const minuteStep = (recent: Candle[]): Step => {
-    const step = Math.max(1, Math.round(medianGap(recent) / MINUTE_MS));
+/**
+ * 분봉: 하루의 칸 시각표(장 시간표)를 받아 둔 캔들에서 읽어 내고, 그 시각표를 따라 나아간다.
+ * 장 마지막 칸 뒤면 다음 거래일의 첫 칸으로 넘어간다.
+ * minutes: 분봉 단위. null 이면 캔들 간격의 중간값으로 어림한다.
+ */
+const minuteStep = (recent: Candle[], minutes: number | null): Step => {
+    const step = minutes ?? Math.max(1, Math.round(medianGap(recent) / MINUTE_MS));
     const last = new Date(recent[recent.length - 1].time);
 
-    // 날마다 첫 캔들과 마지막 캔들의 시각(하루 중 몇 분째). 가장 이른 시작과 가장 늦은 끝을 장 시간으로 본다.
-    // 쉬는 시간 없이 하루 내내 열리는 시장(코인)은 0시~자정 직전이 되어, 날짜가 바뀔 때만 다음 날 0시로 넘어간다.
-    // 최근 캔들만 보므로 맨 앞 날은 중간부터 잘려 있을 수 있다. 다른 날이 있으면 그날의 첫 캔들은 장 시작으로 보지 않는다.
+    // 캔들이 있었던 시각(하루 중 몇 분째)을 모든 날에서 모은다. 최근 캔들만 보므로 맨 앞 날은 중간부터, 마지막 날은
+    // 지금까지만 있을 수 있는데, 둘을 합치면 서로 빈 곳을 채운다(장중의 어제+오늘, 하루가 넘는 1분봉 코인).
+    // 날마다 캔들이 없는 시간(동시호가)은 어느 날에도 없으므로 그대로 빈다.
     const firstDay = dayKey(new Date(recent[0].time));
     const singleDay = dayKey(last) === firstDay;
-    let open = DAY_MINUTES;
-    let close = 0;
-    let previousDay: number | null = null;
+    const seen = new Set<number>();
+    // 날마다 첫 캔들과 마지막 캔들의 시각. 빈 곳을 앞뒤로 감싼 날이 있어야 쉬는 시간으로 본다
+    const daySpans = new Map<number, { first: number, last: number }>();
     recent.forEach(candle => {
         const date = new Date(candle.time);
         const minute = minuteOfDay(date);
-        const day = dayKey(date);
-        if (day !== previousDay && (singleDay || day !== firstDay)) open = Math.min(open, minute);
-        close = Math.max(close, minute);
-        previousDay = day;
+        seen.add(minute);
+        const span = daySpans.get(dayKey(date));
+        if (span) span.last = minute;
+        else daySpans.set(dayKey(date), {first: minute, last: minute});
     });
+    const observed = [...seen].sort((a, b) => a - b);
+    const open = observed[0];
+    const close = observed[observed.length - 1];
     // 하루 내내 열리는 시장(0시부터 자정 직전까지 캔들이 있음)은 주말에도 연다. 분봉은 며칠치만 보므로 주말 캔들이
     // 받아 둔 범위에 없을 수 있어(평일 저녁의 1분봉 코인) 캔들로만 판단하지 않는다.
     const allDay = open === 0 && close >= DAY_MINUTES - step;
     const weekendOpen = allDay || recent.some(candle => isWeekend(new Date(candle.time)));
-    // 하루치뿐이면 마지막 캔들이 장 끝인지 알 수 없어(장중일 수 있음) 날짜가 바뀔 때만 다음 날로 넘어간다.
-    const closeKnown = !singleDay;
 
-    return date => {
-        const next = new Date(date.getTime() + step * MINUTE_MS);
-        // 장 마지막 캔들을 넘었거나 날짜가 바뀌면 다음 거래일의 장 시작
-        if ((closeKnown && minuteOfDay(next) > close) || dayKey(next) !== dayKey(date)) {
+    // 하루치뿐이면 마지막 캔들이 장 끝인지 알 수 없어(장중일 수 있음) 시각표 없이 캔들 간격씩 나아가고,
+    // 날짜가 바뀔 때만 다음 날 장 시작으로 넘어간다.
+    if (singleDay) {
+        return date => {
+            const next = new Date(date.getTime() + step * MINUTE_MS);
+            if (dayKey(next) === dayKey(date)) return next;
             const day = nextTradingDay(date, weekendOpen);
             return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(open / 60), open % 60);
+        };
+    }
+
+    // 시각표: 캔들이 있었던 시각 사이의 빈 곳 중 긴 것(국내 마감 동시호가 15:20~15:30 처럼 날마다 캔들이 없는 시간)은
+    // 장이 쉬는 시간으로 보고 칸을 두지 않는다. 짧은 빈 곳(거래가 드물어 빠진 칸)과, 앞뒤를 감싼 날이 없어 받아 둔
+    // 범위 밖이었을 뿐인 빈 곳(어제 오후+오늘 오전만 받은 경우의 점심 무렵)은 캔들 간격으로 채운다.
+    // 하루 내내 열리는 시장은 빈 곳을 모두 채운다.
+    const spans = [...daySpans.values()];
+    const isBreak = (from: number, to: number) => to - from - step >= MIN_BREAK_MINUTES
+        && spans.some(span => span.first <= from && span.last >= to);
+    const slots: number[] = [];
+    observed.forEach(minute => {
+        const previous = slots[slots.length - 1];
+        if (previous !== undefined && (allDay || !isBreak(previous, minute))) {
+            for (let fill = previous + step; fill < minute; fill += step) slots.push(fill);
         }
-        return next;
+        slots.push(minute);
+    });
+    if (allDay) {
+        for (let fill = close + step; fill < DAY_MINUTES; fill += step) slots.push(fill);
+    }
+
+    return date => {
+        // 같은 날 시각표에서 다음 칸, 없으면 다음 거래일의 첫 칸
+        // 칸 시각보다 늦은 첫 칸을 이진 탐색으로 찾는다 (하루 칸이 많은 1분봉 코인에서 먼 미래까지 구할 때)
+        const minute = minuteOfDay(date);
+        let low = 0;
+        let high = slots.length;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (slots[middle] <= minute) low = middle + 1;
+            else high = middle;
+        }
+        const next = slots[low];
+        if (next !== undefined) {
+            return new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(next / 60), next % 60);
+        }
+        const day = nextTradingDay(date, weekendOpen);
+        return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(slots[0] / 60), slots[0] % 60);
     };
 };

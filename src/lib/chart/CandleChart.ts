@@ -139,7 +139,8 @@ export class CandleChartEngine {
     private widestPrice = '';               // 가장 긴 가격 표기 (가격축 너비를 정하는 데 쓴다)
     private axisWidth = PRICE_AXIS_WIDTH;   // 오른쪽 가격축 너비 (CSS px)
 
-    private candleInterval: CandleInterval | null = null;   // 캔들 한 개가 담는 기간. 남은 시간을 적는 데 쓴다
+    private candleInterval: CandleInterval | null = null;   // 캔들 한 개가 담는 기간. 미래 칸 간격과 남은 시간에 쓴다
+    private countdownOn = false;                            // 분봉에서 남은 시간을 적을지
     private countdownTimer = 0;
     private countdownText: string | null = null;            // 마지막으로 그린 남은 시간
 
@@ -457,7 +458,7 @@ export class CandleChartEngine {
 
     /** 미래 구간 변환. 쓸 때만 만들고, 캔들 시각 구성이 바뀌면 버린다(setData) */
     private timeline(): FutureTimeline {
-        this.futureTimeline ??= createFutureTimeline(this.candles, this.timeUnit);
+        this.futureTimeline ??= createFutureTimeline(this.candles, this.timeUnit, this.candleInterval);
         return this.futureTimeline;
     }
 
@@ -591,13 +592,15 @@ export class CandleChartEngine {
     }
 
     /**
-     * 캔들 한 개가 담는 기간. 분봉이면 현재가 라벨 아래에 마지막 캔들이 마감하기까지 남은 시간을 적는다.
-     * 일봉 이상이거나 null 이면 적지 않는다. 시각은 기기 시계를 따른다.
+     * 캔들 한 개가 담는 기간. 분봉이면 미래 구간의 칸 간격으로 쓰고(null 이면 캔들 간격에서 어림한다),
+     * countdown 이면 현재가 라벨 아래에 마지막 캔들이 마감하기까지 남은 시간을 적는다(시각은 기기 시계를 따른다).
      */
-    setCandleInterval(interval: CandleInterval | null) {
+    setCandleInterval(interval: CandleInterval | null, countdown: boolean) {
+        if (interval !== this.candleInterval) this.futureTimeline = null;
         this.candleInterval = interval;
+        this.countdownOn = countdown;
         window.clearInterval(this.countdownTimer);
-        this.countdownTimer = interval?.unit === 'minute'
+        this.countdownTimer = countdown && interval?.unit === 'minute'
             ? window.setInterval(() => {
                 if (this.countdown() !== this.countdownText) this.scheduleDraw();
             }, COUNTDOWN_CHECK_MS)
@@ -1514,7 +1517,7 @@ export class CandleChartEngine {
     private countdown(): string | null {
         const last = this.candles[this.candles.length - 1];
         const interval = this.candleInterval;
-        if (!last || interval?.unit !== 'minute') return null;
+        if (!last || !this.countdownOn || interval?.unit !== 'minute') return null;
         const end = bucketEnd(last.time, interval);
         if (end === null) return null;
         const remaining = end - Date.now();

@@ -48,9 +48,11 @@ import {useAlert} from "../../context/AlertContext.tsx";
 export interface CandleChartProps {
     candles: Candle[],      // 오래된 순
     timeUnit: TimeUnit,
-    // 캔들 한 개가 담는 기간. 분봉이면 현재가 라벨 아래에 캔들 마감까지 남은 시간을 적는다. 주지 않으면 적지 않는다.
+    // 캔들 한 개가 담는 기간. 분봉이면 미래 구간의 칸 간격으로 쓴다(주지 않으면 캔들 간격에서 어림한다).
     // 그릴 때마다 새로 만든 객체가 아니라 주기별로 정해 둔 값을 넘길 것
     interval?: CandleInterval,
+    // 분봉이면 현재가 라벨 아래에 캔들 마감까지 남은 시간을 적을지. 기본은 적지 않는다
+    countdown?: boolean,
     // 분봉의 날짜 경계선을 몇 시에 그을지. 코인(업비트, 오전 9시에 하루 시작)은 'nineAm'. 기본은 날짜 눈금과 같은 'midnight'
     sessionDay?: SessionDay,
     // 캔들 가격을 적는 소수 자릿수의 상한. 주지 않으면 캔들 가격의 자릿수를 그대로 따른다
@@ -166,7 +168,7 @@ interface DrawingHistory {
 }
 
 const CandleChart = ({
-    candles, timeUnit, interval, sessionDay = 'midnight', maxPriceDecimals, extremePrefix = '', seriesKey, assetType, assetCode, toolbarStart, onLoadOlder, hasOlder = false, comparison, onPriceLineMove,
+    candles, timeUnit, interval, countdown = false, sessionDay = 'midnight', maxPriceDecimals, extremePrefix = '', seriesKey, assetType, assetCode, toolbarStart, onLoadOlder, hasOlder = false, comparison, onPriceLineMove,
     onPriceTarget, canPriceTarget,
     movingAverages = DEFAULT_MOVING_AVERAGES, indicators = DEFAULT_INDICATORS, priceLines = NO_PRICE_LINES,
     tradeMarkers = NO_TRADE_MARKERS, onTradesChange, tradesNotice,
@@ -704,6 +706,11 @@ const CandleChart = ({
         engineRef.current?.setExtremePrefix(extremePrefix);
     }, [extremePrefix]);
 
+    // 기간은 캔들보다 먼저 넘긴다. 아래 날짜 이동 effect 가 새 캔들로 미래 칸 위치를 구할 때 새 기간을 쓰도록
+    useEffect(() => {
+        engineRef.current?.setCandleInterval(interval ?? null, countdown);
+    }, [interval, countdown]);
+
     useEffect(() => {
         engineRef.current?.setData(candles, timeUnit);
     }, [candles, timeUnit]);
@@ -723,10 +730,6 @@ const CandleChart = ({
         if (drawing.hidden) changeDrawing(drawing.id, {hidden: null});
         jumpToDrawing(drawing.id, earliestDrawingTime(drawing));
     };
-
-    useEffect(() => {
-        engineRef.current?.setCandleInterval(interval ?? null);
-    }, [interval]);
 
     // 캔버스는 CSS 변수를 못 읽으므로 테마 색을 실제 값으로 풀어 엔진에 넘긴다.
     // 라이트/다크 전환은 상위 ThemeProvider 의 effect 에서 반영되므로 다음 프레임에 읽는다.
