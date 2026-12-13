@@ -14,6 +14,8 @@ import {ChartToolbarGroup} from "../../components/chart/ChartToolbarControls.tsx
 import {useCandleHistory} from "../../components/chart/useCandleHistory.ts";
 import type {ComparisonMarket} from "../../components/chart/useChartComparisons.ts";
 import {mergeCandles} from "../../lib/chart/merge.ts";
+import {candleDecimalsOf} from "../../lib/chart/scale.ts";
+import {USD_TARGET_DECIMALS} from "../../lib/priceInput.ts";
 import type {Candle, PriceLine} from "../../lib/chart/types.ts";
 import {requireOk} from "../../lib/apiResponse.ts";
 import {fetchPriceTargets, updatePriceTarget} from "../../api/notification/NotificationApi.ts";
@@ -291,9 +293,16 @@ const AssetChart = ({
         [rule.comparison, market, shownType, code],
     );
 
-    // 목표가 알림 창은 원화 목표가를 원 단위 정수로만 받는다(달러는 소수 4자리). 1원 미만 단위가 있는 가격(저가 코인 등)은
-    // 반올림하면 값과 방향이 달라지므로 우클릭 메뉴에 띄우지 않는다.
-    const canPriceTarget = market === 'US_STOCK' ? undefined : (price: number) => Number.isInteger(price) && price > 0;
+    // 목표가 알림 창은 국내 주식 목표가를 원 단위 정수로만 받는다. 1원 미만 단위가 있는 가격은 반올림하면 값과 방향이 달라지므로
+    // 우클릭 메뉴에 띄우지 않는다. 미국(소수 4자리)과 코인(차트 가격 자릿수)은 차트가 적는 가격을 그대로 받으므로 띄운다.
+    const canPriceTarget = market === 'US_STOCK' ? undefined
+        : market === 'CRYPTO' ? (price: number) => price > 0
+        : (price: number) => Number.isInteger(price) && price > 0;
+    // 목표가 선을 끌어 바꾸는 확인 창이 받을 소수 자릿수. 목표가 알림 창과 같은 규칙이다.
+    const targetDecimals = useMemo(
+        () => (market === 'US_STOCK' ? USD_TARGET_DECIMALS : market === 'CRYPTO' ? candleDecimalsOf(fullCandles) : 0),
+        [market, fullCandles],
+    );
     // 미국 주식은 일부 캔들만 소수 넷째 자리까지 와서 차트 전체가 넷째 자리로 적히므로, 헤더처럼 둘째 자리로 맞춘다.
     // 최근 캔들 중 1달러 미만이 있으면 둘째 자리로는 값이 뭉개지므로 넷째 자리까지 둔다. 마지막 가격 하나로 정하면
     // 1달러 근처에서 실시간 가격이 오갈 때 자릿수가 흔들리고, 1달러 미만이던 지난 구간이 뭉개진다.
@@ -376,6 +385,7 @@ const AssetChart = ({
             )}
             <PriceTargetMoveDialog
                 move={targetMove}
+                decimals={targetDecimals}
                 saving={moveMutation.isPending}
                 failed={moveMutation.isError}
                 onPriceChange={price => setTargetMove(previous => previous && moveOf(previous.target, price))}

@@ -1,4 +1,4 @@
-import {TimeUnit} from "./types.ts";
+import {Candle, TimeUnit} from "./types.ts";
 
 /** 값 → 세로 위치. min 이 bottom, max 가 top 에 놓인다. */
 export const createLinearScale = (min: number, max: number, top: number, bottom: number) => {
@@ -109,6 +109,14 @@ export const decimalsOf = (value: number): number => {
     }
     return MAX_PRICE_DECIMALS;
 };
+
+const DECIMAL_SAMPLE_SIZE = 300;    // 가격의 소수 자릿수를 알아낼 때 살펴보는 최근 캔들 수
+
+/** 최근 캔들 가격(시가·고가·저가·종가)을 그대로 적는 데 필요한 소수 자릿수. 차트 가격 표기와 코인 목표가 입력 칸이 같은 값을 쓴다 */
+export const candleDecimalsOf = (candles: readonly Candle[]): number =>
+    candles.slice(-DECIMAL_SAMPLE_SIZE).reduce((most, candle) => Math.max(
+        most, decimalsOf(candle.open), decimalsOf(candle.high), decimalsOf(candle.low), decimalsOf(candle.close),
+    ), 0);
 
 const compactFormatter = new Intl.NumberFormat('ko-KR', {notation: 'compact', maximumFractionDigits: 1});
 

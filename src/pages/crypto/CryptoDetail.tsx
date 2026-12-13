@@ -11,6 +11,7 @@ import {Slider, Tooltip} from "@mui/material";
 import {CryptoDetailLineChartProps} from "../../components/CryptoDetailLineChart.tsx";
 import AssetChart from "../detail/AssetChart.tsx";
 import {cryptoCandles as toCandles} from "../detail/chartCandles.ts";
+import {candleDecimalsOf, decimalsOf} from "../../lib/chart/scale.ts";
 import {fetchCryptoDetail, fetchCryptoStream} from "../../api/crypto/CryptoApi.ts";
 import {useRealtimeWebSocket} from "../detail/useRealtimeWebSocket.ts";
 import {CryptoChart, CryptoChartType, CryptoDetailReq, CryptoDetailRes} from "../../type/CryptoType.ts";
@@ -351,6 +352,12 @@ const CryptoDetail = () => {
     // 차트 캔들. 실시간 체결가는 차트(AssetChart)가 마지막 캔들에만 반영하고, 새 캔들은 주기적 조회로 받는다.
     // (코인 캔들은 거래소가 정한 시각에 나뉘므로, 화면에서 새 캔들을 직접 만들지 않는다.)
     const candleList = useMemo(() => toCandles(result?.chartList ?? []), [result]);
+    // 목표가 알림 창이 받을 소수 자릿수: 차트에 적히는 가격 자릿수(최근 캔들과 실시간 체결가)와 같게 둔다.
+    const livePriceValue = livePrice?.tradePrice;
+    const targetDecimals = useMemo(
+        () => Math.max(candleDecimalsOf(candleList), livePriceValue === undefined ? 0 : decimalsOf(livePriceValue)),
+        [candleList, livePriceValue],
+    );
 
     const labelColors = {
         up: 'error' as const,
@@ -567,10 +574,13 @@ const CryptoDetail = () => {
                 open={priceTarget !== null}
                 onClose={() => setPriceTarget(null)}
                 initialPrice={priceTarget?.price}
+                // 차트 우클릭 가격이 이 화면의 캔들보다 자릿수가 많으면(이어 받은 과거 구간 등) 그 자릿수까지 받아 반올림하지 않는다.
+                priceDecimals={Math.max(targetDecimals, priceTarget?.price == null ? 0 : decimalsOf(priceTarget.price))}
                 assetType="CRYPTO"
                 assetCode={id ?? ""}
                 assetName={chartData.title}
-                currentPrice={chartData.value.replace(/,/g, '')}
+                // 머리의 현재가 표기(chartData.value)는 소수 3자리까지라 저가 코인이 0 이 되므로, 잘리지 않은 체결가를 넘긴다.
+                currentPrice={String(livePrice?.tradePrice ?? result?.cryptoInfo?.tradePrice ?? '')}
             />
         </Box>
     )

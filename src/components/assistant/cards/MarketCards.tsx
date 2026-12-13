@@ -26,14 +26,17 @@ import {CardFrame, Eok, INVESTOR_LABEL, MiniTable, SignedText, Stat, amount, fmt
 
 interface Meta { asOf?: string | null; source?: string | null; }
 
-/** 보유 종목 급등락 알림 한 종목: 종목 시세 카드 상단과 같은 모양 — 종목명(링크) · 알림 시점 가격 크게 · "+5% 도달" 칩 */
+/**
+ * 보유 종목 급등락·목표가 도달 알림 한 종목: 종목 시세 카드 상단과 같은 모양 — 종목명(링크) · 알림 시점 가격 크게 · "+5% 도달" 칩.
+ * 원화 가격은 저가 코인이 0 으로 적히지 않게 소수 8자리까지 적는다
+ */
 export function HoldingAlertQuote({p}: { p: HoldingAlertPayload }) {
     const usd = p.currency === 'USD';
     return (
         <Box>
             <Link component={RouterLink} to={p.link} underline="hover" color="inherit" sx={{fontSize: 15, fontWeight: 600}}>{p.name}</Link>
             <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{mt: 0.5}}>
-                {p.price !== null && <Typography variant="h5" component="p">{usd ? `$${fmt(p.price, 2)}` : fmt(p.price)}</Typography>}
+                {p.price != null && <Typography variant="h5" component="p">{usd ? `$${fmt(p.price, 2)}` : p.price.toLocaleString('ko-KR', {maximumFractionDigits: 8})}</Typography>}
                 <Chip size="small" color={p.up ? 'error' : 'info'} label={p.label}/>
             </Stack>
         </Box>

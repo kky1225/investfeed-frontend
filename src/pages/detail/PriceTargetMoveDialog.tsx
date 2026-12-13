@@ -8,6 +8,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import TextField from "@mui/material/TextField";
 import {formatAlertPrice} from "../../components/CustomRender.tsx";
 import type {PriceTarget, PriceTargetDirection} from "../../type/NotificationType.ts";
+import {plainPrice, sanitizePriceInput} from "../../lib/priceInput.ts";
 
 /** 차트에서 목표가 선을 끌어 놓은 결과: 어느 목표가를 얼마로, 어느 방향으로 바꿀지 */
 export interface PriceTargetMove {
@@ -18,6 +19,7 @@ export interface PriceTargetMove {
 
 interface PriceTargetMoveDialogProps {
     move: PriceTargetMove | null,   // null 이면 닫혀 있다
+    decimals: number,               // 받을 소수 자릿수: 국내 주식 0, 미국 4, 코인은 차트 가격 자릿수 (목표가 알림 창과 같은 규칙)
     saving: boolean,
     failed: boolean,                // 저장에 실패했는지
     onPriceChange: (price: number) => void,    // 창에서 가격을 고쳐 적었을 때
@@ -28,15 +30,16 @@ interface PriceTargetMoveDialogProps {
 const directionText = (direction: PriceTargetDirection) => direction === 'ABOVE' ? '이상' : '이하';
 
 /** 창의 내용. 창이 열릴 때마다 새로 만들어져, 입력 칸이 끌어 놓은 가격으로 시작한다. */
-const MoveFields = ({move, saving, failed, onPriceChange, onConfirm, onCancel}: PriceTargetMoveDialogProps & { move: PriceTargetMove }) => {
-    // 끌어서는 정확한 값에 놓기 어려우므로 숫자를 고쳐 적을 수 있게 한다.
-    const [input, setInput] = useState(String(move.price));
+const MoveFields = ({move, decimals, saving, failed, onPriceChange, onConfirm, onCancel}: PriceTargetMoveDialogProps & { move: PriceTargetMove }) => {
+    // 끌어서는 정확한 값에 놓기 어려우므로 숫자를 고쳐 적을 수 있게 한다. 받는 자릿수를 넘는 글자는 입력되지 않는다.
+    const [input, setInput] = useState(() => plainPrice(move.price, decimals));
     const parsed = Number(input);
     const valid = input.trim() !== '' && Number.isFinite(parsed) && parsed > 0;
     const changeInput = (text: string) => {
-        setInput(text);
-        const price = Number(text);
-        if (text.trim() !== '' && Number.isFinite(price) && price > 0) onPriceChange(price);
+        const cleaned = sanitizePriceInput(text, decimals);
+        setInput(cleaned);
+        const price = Number(cleaned);
+        if (cleaned !== '' && Number.isFinite(price) && price > 0) onPriceChange(price);
     };
 
     return (
@@ -56,7 +59,7 @@ const MoveFields = ({move, saving, failed, onPriceChange, onConfirm, onCancel}: 
                     autoFocus
                     fullWidth
                     size="small"
-                    slotProps={{htmlInput: {inputMode: 'decimal'}}}
+                    slotProps={{htmlInput: {inputMode: decimals > 0 ? 'decimal' : 'numeric'}}}
                     sx={{mt: 1, mb: 2}}
                 />
                 <DialogContentText>

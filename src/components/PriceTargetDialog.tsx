@@ -18,6 +18,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {createPriceTarget, fetchPriceTargets, deletePriceTarget} from "../api/notification/NotificationApi.ts";
 import type {AssetType, PriceTarget, PriceTargetCreateReq} from "../type/NotificationType.ts";
 import {formatAlertPrice} from "./CustomRender.tsx";
+import {plainPrice, sanitizePriceInput, USD_TARGET_DECIMALS} from "../lib/priceInput.ts";
 
 /** 입력 중 표기: 정수부만 콤마, 소수부는 친 그대로 ("1,234." · "250.5") */
 const formatInput = (raw: string) => {
@@ -35,24 +36,27 @@ interface PriceTargetDialogProps {
     currentPrice: string;
     // 창을 열 때 목표가 칸에 미리 채울 가격 (차트 우클릭 "이 가격에 목표가 알림"). 없으면 빈 칸
     initialPrice?: number | null;
+    // 원화 목표가에 받을 소수 자릿수. 코인만 넘긴다(차트에 적히는 가격 자릿수, 최대 8). 없으면 0 — 국내 주식은 원 단위 정수
+    priceDecimals?: number;
 }
 
 export default function PriceTargetDialog({
-    open, onClose, assetType, assetCode, assetName, currentPrice, initialPrice,
+    open, onClose, assetType, assetCode, assetName, currentPrice, initialPrice, priceDecimals = 0,
 }: PriceTargetDialogProps) {
     const queryClient = useQueryClient();
     const [targetPrice, setTargetPrice] = useState("");
     const [targetPriceError, setTargetPriceError] = useState("");
-    // 미국 주식(_US)은 달러·소수 4자리까지 (2026-10-27)
+    // 미국 주식(_US)은 달러·소수 4자리까지 (2026-10-27), 코인은 차트 가격 자릿수까지 (2026-12-13)
     const usd = assetCode.endsWith('_US');
+    const decimals = usd ? USD_TARGET_DECIMALS : priceDecimals;
 
-    // 창이 열리는 순간 미리 채울 가격을 칸에 넣는다. 입력 칸과 같은 규칙(원은 정수, 달러는 소수 4자리)으로 맞추고, 0 이하가 되면 비운다.
+    // 창이 열리는 순간 미리 채울 가격을 칸에 넣는다. 입력 칸과 같은 자릿수로 맞추고, 0 이하가 되면 비운다.
     const [wasOpen, setWasOpen] = useState(open);
     if (open !== wasOpen) {
         setWasOpen(open);
         if (open) {
-            const rounded = initialPrice == null ? 0 : usd ? Number(initialPrice.toFixed(4)) : Math.round(initialPrice);
-            setTargetPrice(rounded > 0 ? String(rounded) : "");
+            const rounded = initialPrice == null ? 0 : Number(initialPrice.toFixed(decimals));
+            setTargetPrice(rounded > 0 ? plainPrice(rounded, decimals) : "");
             setTargetPriceError("");
         }
     }
@@ -111,7 +115,7 @@ export default function PriceTargetDialog({
         const cur = Number(currentPrice.replace(/,/g, ''));
         const target = Number(targetPrice);
 
-        if (!targetPrice || target <= 0) {
+        if (!targetPrice || !Number.isFinite(target) || target <= 0) {
             setTargetPriceError("목표가를 입력해주세요.");
             return;
         }
@@ -144,19 +148,15 @@ export default function PriceTargetDialog({
                         size="small"
                         value={formatInput(targetPrice)}
                         onChange={e => {
-                            const cleaned = e.target.value.replace(/,/g, '');
-                            const raw = usd
-                                ? cleaned.replace(/[^0-9.]/g, '').replace(/^([^.]*\.)(.*)$/, (_, a: string, b: string) => a + b.replace(/\./g, '').slice(0, 4))
-                                : cleaned.replace(/[^0-9]/g, '');
-                            setTargetPrice(raw);
+                            setTargetPrice(sanitizePriceInput(e.target.value, decimals));
                             if (targetPriceError) setTargetPriceError("");
                         }}
-                        slotProps={{htmlInput: {inputMode: usd ? 'decimal' : 'numeric'}}}
+                        slotProps={{htmlInput: {inputMode: decimals > 0 ? 'decimal' : 'numeric'}}}
                         error={!!targetPriceError}
                         helperText={targetPriceError || (() => {
                             const cur = Number(currentPrice.replace(/,/g, ''));
                             const target = Number(targetPrice);
-                            if (!targetPrice || target <= 0 || cur <= 0) return ' ';
+                            if (!targetPrice || !Number.isFinite(target) || target <= 0 || cur <= 0) return ' ';
                             if (target === cur) return '현재가와 동일합니다';
                             const diff = ((target - cur) / cur) * 100;
                             const sign = diff > 0 ? '+' : '';

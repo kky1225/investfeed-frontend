@@ -8,7 +8,7 @@ import {
     AXIS_LABEL_OFFSET, DRAG_THRESHOLD, INDICATOR_HEIGHT_LIMIT, INDICATOR_PANE_HEIGHT, MAIN_HEIGHT_LIMIT, PRICE_AXIS_WIDTH,
     PRICE_PANE_TOP, TIME_AXIS_HEIGHT, VOLUME_RATIO, VOLUME_RATIO_LIMIT,
 } from "./constants.ts";
-import {decimalsOf, formatCountdown, formatPercent, formatPrice} from "./scale.ts";
+import {candleDecimalsOf, formatCountdown, formatPercent, formatPrice} from "./scale.ts";
 import {alignCloses, ComparisonAlign, comparisonPercent} from "./comparison.ts";
 import {clamp, isNumber, Layout, paneToValue, paneToY, Point, View} from "./layout.ts";
 import {clampView, defaultView, fittedView, futureMargin, logicalAt, visibleRange, zoomedView} from "./viewport.ts";
@@ -37,7 +37,6 @@ const PINCH_DELTA_LIMIT = 30;   // 휠 한 번의 이동량이 이보다 작으�
 const WHEEL_ZOOM_RATE = 0.0015;
 const PINCH_WHEEL_ZOOM_RATE = 0.01; // 트랙패드 두 손가락 벌리기 (ctrl + wheel 로 들어옴)
 const WHEEL_LINE_HEIGHT = 16;
-const DECIMAL_SAMPLE_SIZE = 300;    // 가격의 소수 자릿수를 알아낼 때 살펴보는 최근 캔들 수
 // 가격축을 끌어 세로 배율을 바꿀 때: 1px 에 이 비율만큼, 아래 범위 안에서
 const PRICE_ZOOM_RATE = 0.005;
 const MIN_PRICE_ZOOM = 0.2;
@@ -1424,10 +1423,7 @@ export class CandleChartEngine {
      * 주식은 정수지만 코인은 1억 원대부터 소수점 아래 여러 자리까지 있어, 축 너비와 표기를 캔들에 맞춘다.
      */
     private measurePrices() {
-        const recent = this.candles.slice(-DECIMAL_SAMPLE_SIZE);
-        const measured = recent.reduce((most, candle) => Math.max(
-            most, decimalsOf(candle.open), decimalsOf(candle.high), decimalsOf(candle.low), decimalsOf(candle.close),
-        ), 0);
+        const measured = candleDecimalsOf(this.candles);
         this.measuredDecimals = measured;
         this.valueDecimals = this.maxDecimals === null ? measured : Math.min(measured, this.maxDecimals);
         const highest = this.candles.reduce((most, candle) => Math.max(most, candle.high), 0);

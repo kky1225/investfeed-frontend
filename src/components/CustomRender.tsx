@@ -80,7 +80,8 @@ export function renderChip (status: number | string) {
 export function formatAlertPrice(value: number, assetCode: string): string {
     return assetCode.endsWith('_US')
         ? `$${value.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 4})}`
-        : `${value.toLocaleString()}원`;
+        // 원화는 저가 코인 목표가(0.0001234원 등)가 잘리지 않게 소수 8자리까지 적는다. 정수는 그대로 정수로 적힌다
+        : `${value.toLocaleString(undefined, {maximumFractionDigits: 8})}원`;
 }
 
 /** 미국 시가총액(키움 천 USD) 표기 — 미국 종목 상세·비서 시세 카드 공용 */
