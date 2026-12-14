@@ -8,6 +8,7 @@ import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import TextField from "@mui/material/TextField";
+import {dateValue, timeOf, timeValue} from "./chartInput.ts";
 
 /** 창을 열 때 채워 둘 시각들 (epoch ms): 지금 화면의 왼쪽 끝·가운데·오른쪽 끝 캔들 */
 export interface DateJumpInitial {
@@ -29,36 +30,8 @@ interface ChartDateJumpDialogProps {
 
 type JumpTab = 'date' | 'range';
 
-const pad2 = (value: number) => String(value).padStart(2, '0');
-// 입력 칸의 값 형식 (브라우저 시간대 기준. 차트의 시간축 글자와 같다)
-const dateValue = (time: number) => {
-    const date = new Date(time);
-    return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
-};
-const timeValue = (time: number) => {
-    const date = new Date(time);
-    return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-};
-
-/**
- * 입력한 날짜(와 시각)의 시작(edge: 'start') 또는 끝('end') 시각. 날짜가 비었거나 잘못되었으면 null.
- * 시각 칸이 비었으면 그날의 처음·끝으로 본다.
- * 끝 시각은 그 날짜·분을 담은 캔들을 찾는 데 쓴다(일봉 캔들의 시각이 자정이 아닐 수 있고, 주·월봉은 기간의 첫날이다).
- */
-const timeOf = (date: string, time: string, withTime: boolean, edge: 'start' | 'end'): number | null => {
-    const [year, month, day] = date.split('-').map(Number);
-    if (!year || !month || !day) return null;
-    const end = edge === 'end';
-    const [hour, minute] = withTime && time ? time.split(':').map(Number) : end ? [23, 59] : [0, 0];
-    const result = new Date(0);
-    // new Date(연, …) 는 0~99년을 1900년대로 바꾸므로 setFullYear 로 그대로 넣는다
-    result.setFullYear(year, month - 1, day);
-    result.setHours(hour, minute, end ? 59 : 0, end ? 999 : 0);
-    return result.getTime();
-};
-
-/** 날짜 칸과 (분봉이면) 시각 칸 한 줄 */
-const DateTimeFields = ({label, withTime, date, time, error, autoFocus, onDateChange, onTimeChange}: {
+/** 날짜 칸과 (분봉이면) 시각 칸 한 줄. 좌표 입력 창도 같은 칸을 쓴다 */
+export const DateTimeFields = ({label, withTime, date, time, error, autoFocus, onDateChange, onTimeChange}: {
     label: string, withTime: boolean, date: string, time: string, error: string, autoFocus?: boolean,
     onDateChange: (value: string) => void, onTimeChange: (value: string) => void,
 }) => (

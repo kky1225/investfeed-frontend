@@ -20,6 +20,8 @@ import ChartDateJumpDialog, {DateJumpInitial} from "./ChartDateJumpDialog.tsx";
 import ChartDrawingListDialog from "./ChartDrawingListDialog.tsx";
 import {earliestDrawingTime} from "../../lib/chart/drawingLayer.ts";
 import ChartDrawingStylePanel from "./ChartDrawingStylePanel.tsx";
+import ChartDrawingCoordinatesDialog from "./ChartDrawingCoordinatesDialog.tsx";
+import {CoordinateChange, coordinatePointsOf} from "./chartInput.ts";
 import {useChartDateJump} from "./useChartDateJump.ts";
 import ChartSettingsDialog, {ChartIndicatorOption} from "./ChartSettingsDialog.tsx";
 import {INDICATORS, IndicatorShape, resolveIndicator} from "../../lib/chart/indicatorPanes.ts";
@@ -33,7 +35,7 @@ import {
     CandleChartEngine, INDICATOR_HEIGHT_LIMIT, INDICATOR_PANE_HEIGHT, MAIN_HEIGHT_LIMIT, VOLUME_RATIO_LIMIT,
 } from "../../lib/chart/CandleChart.ts";
 import {
-    Candle, CandleInterval, CHART_TYPES, ChartType, ContextMenuRequest, Drawing, DrawingState, DrawingStyle,
+    Anchor, Candle, CandleInterval, CHART_TYPES, ChartType, ContextMenuRequest, Drawing, DrawingState, DrawingStyle,
     FIBONACCI_DEFAULT_LEVELS, DrawingTool, IndicatorConfig, IndicatorType,
     MAGNET_MODES, MagnetMode, MAX_DRAWING_TEXT_LENGTH, MAX_DRAWINGS, PaneResize, PriceLine, SeriesStroke, TextRequest, TimeUnit,
     TradeMarker,
@@ -271,6 +273,64 @@ const CandleChart = ({
     /** 도형 하나의 상태(잠금·숨김)를 바꾼다. */
     const changeDrawing = (id: string, change: DrawingState) => {
         changeDrawings(drawings.map(drawing => drawing.id === id ? {...drawing, ...change} : drawing));
+    };
+
+    // 좌표 입력 창 (꾸미기 패널의 "좌표" 버튼, 도형 우클릭 메뉴). 고칠 도형의 id 이고, null 이면 닫혀 있다.
+    // 그사이 도형이 지워지면(다른 차트에서 지움 등) 창을 닫는다. 같은 id 가 되살아나도(실행 취소) 저절로 다시 뜨지 않게 비운다.
+    const [coordinatesId, setCoordinatesId] = useState<string | null>(null);
+    const coordinatesDrawing = drawings.find(drawing => drawing.id === coordinatesId);
+    if (coordinatesId !== null && !coordinatesDrawing) setCoordinatesId(null);
+    // 칸에 채울 시각은 그린 선 목록과 같은 값(엔진의 timeOfSpot)이다. 셀 수 없는 예전 방식의 점은 저장된 시각을 보인다.
+    const coordinatePoints = coordinatesDrawing
+        ? coordinatePointsOf(coordinatesDrawing, spot => engineRef.current?.timeOfSpot(spot) ?? spot.time)
+        : [];
+    // 창이 떠 있는 동안에는 차트 단축키(실행 취소 등)를 받지 않는다. 창의 버튼에 포커스가 있으면 입력 칸 예외에 걸리지 않는다
+    const coordinatesOpenRef = useRef(false);
+    useEffect(() => {
+        coordinatesOpenRef.current = coordinatesId !== null;
+    }, [coordinatesId]);
+    /**
+     * 좌표 입력 창의 "적용". 고친 점만 옮겨 한 번에 바꾼다(실행 취소 한 번으로 되돌린다).
+     * 날짜는 그 시각을 담은 캔들(없는 날이면 이전 캔들, 미래면 그 칸)에, 가격은 차트 가격 라벨의 자릿수로 맞춘다.
+     * 잠긴 도형은 옮기지 않고 알린다. 창은 그대로 두어 잠금을 풀고 다시 적용할 수 있게 한다.
+     */
+    const applyCoordinates = (changes: CoordinateChange[]) => {
+        const engine = engineRef.current;
+        const current = drawingsRef.current.find(drawing => drawing.id === coordinatesId);
+        // 고친 칸이 없으면 바꿀 것이 없으므로(잠긴 도형도) 닫기만 한다.
+        if (!engine || !current || changes.every(change => change.time === null && change.price === null)) {
+            setCoordinatesId(null);
+            return;
+        }
+        if (current.locked) {
+            showAlert('잠긴 선이라 위치를 바꿀 수 없습니다. 잠금을 풀고 다시 적용해 주세요.', 'info');
+            return;
+        }
+        // 가격은 차트 가격 라벨의 자릿수로 맞추는데, 그 자릿수보다 작은 값은 0 이 된다. 수평선 가격 칸처럼 받지 않는다.
+        if (changes.some(change => change.price !== null && engine.roundPrice(change.price) <= 0)) {
+            showAlert(`가격이 너무 작습니다. ${engine.formatPriceText(0)}보다 큰 가격을 입력해 주세요.`, 'info');
+            return;
+        }
+        // 날짜를 고친 점은 새 시각으로 적고 예전 방식의 칸 수(offset)는 뺀다. 새로 그린 점과 같은 모양이다.
+        const place = <T extends { time: number, offset?: number | null }>(spot: T, change: CoordinateChange | undefined): T => {
+            if (!change || change.time === null) return spot;
+            const placed: T = {...spot, time: engine.anchorTimeFor(change.time)};
+            delete placed.offset;
+            return placed;
+        };
+        const move = (anchor: Anchor, change: CoordinateChange | undefined): Anchor => {
+            const placed = place(anchor, change);
+            return change?.price == null ? placed : {...placed, price: engine.roundPrice(change.price)};
+        };
+        const next: Drawing = current.type === 'horizontal' ? current
+            : current.type === 'vertical' ? place(current, changes[0])
+            : current.type === 'text' ? {...current, from: move(current.from, changes[0])}
+            : current.type === 'channel'
+                ? {...current, from: move(current.from, changes[0]), to: move(current.to, changes[1]), third: move(current.third, changes[2])}
+                : {...current, from: move(current.from, changes[0]), to: move(current.to, changes[1])};
+        setCoordinatesId(null);
+        if (JSON.stringify(next) === JSON.stringify(current)) return;
+        changeDrawings(drawingsRef.current.map(drawing => drawing.id === current.id ? next : drawing));
     };
 
     // 그린 선 목록 창 (도구 줄의 버튼). 줄 이름을 눌러 선으로 옮겼으면 창이 다 닫힌 뒤 차트에 포커스를 준다
@@ -771,6 +831,7 @@ const CandleChart = ({
         const handleKeyDown = (event: KeyboardEvent) => {
             const target = event.target instanceof HTMLElement ? event.target : null;
             if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+            if (coordinatesOpenRef.current) return;
             if (event.key === 'Escape') {
                 if (!document.fullscreenElement) leaveFullscreenRef.current?.();
                 setTool(null);
@@ -976,6 +1037,15 @@ const CandleChart = ({
                     >
                         복제
                     </MenuItem>,
+                    // 점이 있는 도형만. 수평선은 꾸미기 패널의 가격 칸으로 고친다
+                    menuDrawing && menuDrawing.type !== 'horizontal' && (
+                        <MenuItem
+                            key="coordinates"
+                            onClick={() => runMenuAction(() => setCoordinatesId(menuDrawing.id), false)}
+                        >
+                            좌표
+                        </MenuItem>
+                    ),
                     <MenuItem
                         key="lock"
                         onClick={() => runMenuAction(() => changeDrawing(contextMenu.drawingId!, {locked: !menuDrawing?.locked}))}
@@ -1071,6 +1141,14 @@ const CandleChart = ({
                 onShowAll={() => changeDrawings(drawings.map(drawing => drawing.hidden ? {...drawing, hidden: null} : drawing))}
                 onSelect={goToDrawing}
             />
+            <ChartDrawingCoordinatesDialog
+                drawingId={coordinatesId}
+                points={coordinatePoints}
+                withTime={timeUnit === 'minute'}
+                formatPrice={price => engineRef.current?.formatPriceText(price) ?? String(price)}
+                onApply={applyCoordinates}
+                onClose={() => setCoordinatesId(null)}
+            />
             <ChartDateJumpDialog
                 open={dateJumpFrom !== null}
                 withTime={timeUnit === 'minute'}
@@ -1110,6 +1188,9 @@ const CandleChart = ({
                             onLevelsChange={changeSelectedLevels}
                             onEditText={selectedDrawing.type === 'text'
                                 ? () => engineRef.current?.editText(selectedDrawing.id)
+                                : undefined}
+                            onEditCoordinates={selectedDrawing.type !== 'horizontal'
+                                ? () => setCoordinatesId(selectedDrawing.id)
                                 : undefined}
                             price={selectedDrawing.type === 'horizontal' ? {
                                 value: selectedDrawing.price,

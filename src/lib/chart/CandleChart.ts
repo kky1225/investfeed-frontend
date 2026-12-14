@@ -228,6 +228,7 @@ export class CandleChartEngine {
         futureTimeAt: steps => this.futureTimeAt(steps),
         futureStepsAt: time => this.timeline().stepsAt(time),
         multiDay: () => this.candles.length > 1 && this.spansDays(this.candles.length - 1),
+        candleMinutes: () => (this.candleInterval?.unit === 'minute' ? this.candleInterval.count : null),
         lineValues: index => {
             this.ensureSeries();
             return [...this.averages, ...this.priceOverlays.flatMap(overlay => overlay.series)]
@@ -728,6 +729,11 @@ export class CandleChartEngine {
     /** 가격을 차트의 가격 라벨과 같은 자릿수로 반올림한다 (수평선 가격 입력용) */
     roundPrice(price: number): number {
         return Number(price.toFixed(this.valueDecimals));
+    }
+
+    /** 좌표 입력 창에서 받은 시각을 도형의 점이 놓일 시각으로 바꾼다 (DrawingLayer.anchorTimeFor) */
+    anchorTimeFor(time: number): number {
+        return this.drawingLayer.anchorTimeFor(time);
     }
 
     /**

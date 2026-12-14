@@ -95,6 +95,7 @@ export interface DrawingHost {
     futureTimeAt: (steps: number) => number | null,     // 마지막 캔들에서 steps 칸 뒤의 시각
     futureStepsAt: (time: number) => number | null,     // 시각 time 이 마지막 캔들에서 몇 칸 뒤인지
     multiDay: () => boolean,        // 캔들 하나가 하루보다 긴 기간을 담는지 (주·월·연봉). 날짜로 저장된 점의 자리 찾기에 쓴다
+    candleMinutes: () => number | null,     // 분봉 한 개의 분 수. 분봉이 아니거나 모르면 null (좌표 입력의 시각 맞추기)
     // index 번째 캔들 자리에서 가격 영역에 그려진 선들의 값(이동평균선, 볼린저밴드 등). 자석이 지표 선에 붙을 때 쓴다
     lineValues: (index: number) => number[],
     redraw: () => void,            // 위 장을 다시 그려 달라고 요청
@@ -767,18 +768,68 @@ export class DrawingLayer {
         if (!at || !next || at.time >= time) return index;
         const unit = this.host.timeUnit();
         const multiDay = this.host.multiDay();
-        const periodOf = (moment: number): number => {
-            const date = new Date(moment);
-            if (unit === 'year') return date.getFullYear();
-            if (unit === 'month') return date.getFullYear() * 12 + date.getMonth();
-            // 주봉: 그 주 월요일의 날짜
-            const weekday = multiDay ? (date.getDay() + 6) % 7 : 0;
-            return new Date(date.getFullYear(), date.getMonth(), date.getDate() - weekday).getTime();
-        };
-        if (periodOf(next.time) === periodOf(time)) return index + 1;
+        if (this.periodOf(next.time) === this.periodOf(time)) return index + 1;
         const fine = unit === 'minute' || (unit === 'day' && !multiDay);
         const dayOf = (moment: number) => new Date(moment).toDateString();
         return fine && dayOf(at.time) !== dayOf(time) ? index + 1 : index;
+    }
+
+    /** 시각이 속한 기간: 연봉은 그해, 월봉은 그달, 주봉은 그 주 월요일, 분·일봉은 그날 */
+    private periodOf(moment: number): number {
+        const unit = this.host.timeUnit();
+        const date = new Date(moment);
+        if (unit === 'year') return date.getFullYear();
+        if (unit === 'month') return date.getFullYear() * 12 + date.getMonth();
+        const weekday = this.host.multiDay() ? (date.getDay() + 6) % 7 : 0;
+        return new Date(date.getFullYear(), date.getMonth(), date.getDate() - weekday).getTime();
+    }
+
+    /**
+     * 좌표 입력 창에서 받은 시각을 점이 놓일 시각으로 바꾼다.
+     * - 받아 둔 캔들 사이: 그 시각을 담은 캔들. 분봉은 시작이 그 시각 이하인 마지막 캔들이고, 일봉 이상은 같은 기간
+     *   (같은 날·주·달·해)의 캔들이다(업비트 일봉처럼 캔들 시각이 0시가 아니어도 그날 캔들에 놓인다).
+     *   캔들이 없는 날(휴장일 등)이나 장이 쉬는 시각이면 그 이전 마지막 캔들. 내 매매 표시와 같은 규칙이다.
+     * - 마지막 캔들 뒤: 그 시각을 담은 미래 칸의 어림 시각. 휴장일·장이 쉬는 시각은 위와 같이 이전 칸에 둔다
+     *   (futureTime.stepsAt 은 장이 쉬는 시각을 그날 첫 칸에 두므로 한 칸 당긴다)
+     * - 받아 둔 캔들보다 앞: 그대로 두고(분봉은 그 시각을 담은 캔들의 시작으로 내린다) 그 구간을 받으면 보인다.
+     *   캔들이 없어 휴장일·장이 쉬는 시각인지 알 수 없으므로, 그런 날짜는 구간을 받은 뒤 다음 캔들에 놓일 수 있다(placedIndex)
+     */
+    anchorTimeFor(time: number): number {
+        const candles = this.host.candles();
+        const last = candles.length - 1;
+        if (last < 0) return time;
+        const minute = this.host.timeUnit() === 'minute';
+        const samePeriod = (candleTime: number) => !minute && this.periodOf(candleTime) === this.periodOf(time);
+        if (time < candles[0].time) {
+            if (samePeriod(candles[0].time)) return candles[0].time;
+            return minute ? this.minuteStartOf(time, candles[0].time) : time;
+        }
+        const index = timeToIndex(candles, time);
+        if (index < last) return samePeriod(candles[index + 1].time) ? candles[index + 1].time : candles[index].time;
+        if (samePeriod(candles[last].time)) return candles[last].time;
+        let steps = this.host.futureStepsAt(time) ?? 0;
+        if (steps > 0 && (this.host.futureTimeAt(steps) ?? 0) > time) steps -= 1;
+        if (steps <= 0) return candles[last].time;
+        return this.host.futureTimeAt(steps) ?? candles[last].time;
+    }
+
+    /**
+     * 분봉에서 time 을 담은 캔들의 시작 시각. 캔들 경계는 reference(받아 둔 캔들 하나)의 분에 맞춘다
+     * (국내 5분봉은 9:00·9:05…, 미국 60분봉은 9:30·10:30…). 분봉 단위를 모르면 그대로 둔다.
+     */
+    private minuteStartOf(time: number, reference: number): number {
+        const minutes = this.host.candleMinutes();
+        if (!minutes) return time;
+        const minuteOfDay = (moment: number) => {
+            const date = new Date(moment);
+            return date.getHours() * 60 + date.getMinutes();
+        };
+        const base = minuteOfDay(reference) % minutes;
+        const value = minuteOfDay(time);
+        const start = value - (((value - base) % minutes) + minutes) % minutes;
+        const date = new Date(time);
+        date.setHours(0, start, 0, 0);
+        return date.getTime();
     }
 
     /**

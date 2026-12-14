@@ -17,6 +17,7 @@ import LockOpenOutlinedIcon from "@mui/icons-material/LockOpenOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import {ChartToolbarButton} from "./ChartToolbarControls.tsx";
 import InputBase from "@mui/material/InputBase";
+import {parsePriceInput} from "./chartInput.ts";
 import {DrawingStyle, FIBONACCI_LEVEL_CHOICES, FIBONACCI_LEVEL_LIMIT, MAX_FIBONACCI_LEVELS} from "../../lib/chart/types.ts";
 
 const LEVEL_STEPS = 1000;   // 직접 입력한 비율은 소수 셋째 자리까지만 받는다
@@ -36,9 +37,9 @@ interface ChartDrawingStylePanelProps {
     // 수평선일 때만 준다. 주면 맨 앞에 가격 입력 칸이 나온다. text 는 차트 라벨과 같은 자릿수로 적은 지금 가격이고,
     // onCommit 은 입력한 가격(0보다 큰 수)을 받아 선을 옮긴다(잠긴 선이면 받는 쪽이 거절하고 알린다)
     price?: { value: number, text: string, onCommit: (price: number) => void },
+    // 점이 있는 도형(수평선 밖의 모두)일 때만 준다. 주면 점의 날짜·가격을 숫자로 고치는 "좌표" 버튼이 나온다
+    onEditCoordinates?: () => void,
 }
-
-const PRICE_PATTERN = /^\d+(\.\d+)?$/;   // 가격 입력으로 받는 글자 (쉼표를 뺀 뒤). 1e3·0x10 같은 표기는 받지 않는다
 
 interface PriceFieldProps {
     value: number,
@@ -59,10 +60,9 @@ const PriceField = ({value, text, onCommit}: PriceFieldProps) => {
         cancelled.current = false;
         setInput(text);
         // 칸의 글자를 고치지 않았으면 반영하지 않는다(칸에는 반올림한 값이 보이므로, 저장된 값과 비교하면 들어갔다 나오기만 해도 옮겨진다)
-        const plain = input.replace(/,/g, '').trim();
-        if (skip || input === text || !PRICE_PATTERN.test(plain)) return;
-        const price = Number(plain);
-        if (price > 0 && price !== value) onCommit(price);
+        if (skip || input === text) return;
+        const price = parsePriceInput(input);
+        if (price !== null && price !== value) onCommit(price);
     };
     return (
         <Tooltip title="가격 (입력 후 Enter)">
@@ -101,7 +101,7 @@ const selectedSx = {color: 'primary.main', backgroundColor: 'action.selected'};
  * 색은 테마에서 온 선 색 목록 안에서만 고른다.
  */
 const ChartDrawingStylePanel = ({
-    style, colorCount, onChange, onDelete, locked, onLockChange, onEditText, levels, onLevelsChange, price,
+    style, colorCount, onChange, onDelete, locked, onLockChange, onEditText, levels, onLevelsChange, price, onEditCoordinates,
 }: ChartDrawingStylePanelProps) => {
     const [levelsAnchor, setLevelsAnchor] = useState<HTMLElement | null>(null);
     /** 비율 하나를 켜거나 끈다. 마지막 남은 하나는 끌 수 없다(선이 하나도 없는 도형이 되므로). */
@@ -247,6 +247,17 @@ const ChartDrawingStylePanel = ({
                             </Stack>
                         </Menu>
                     </>
+                )}
+                {onEditCoordinates && (
+                    <Tooltip title="점의 날짜·가격 입력">
+                        <Button
+                            size="small"
+                            onClick={onEditCoordinates}
+                            sx={{minWidth: 0, color: 'text.secondary', whiteSpace: 'nowrap', flexShrink: 0}}
+                        >
+                            좌표
+                        </Button>
+                    </Tooltip>
                 )}
                 <Divider orientation="vertical" flexItem sx={{my: 0.5}}/>
                 <Tooltip title={locked ? '잠금 해제' : '잠금 (옮기거나 고칠 수 없게)'}>
