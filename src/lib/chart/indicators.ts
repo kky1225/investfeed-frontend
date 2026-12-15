@@ -1,4 +1,5 @@
-import {Candle} from "./types.ts";
+import {Candle, CandleInterval} from "./types.ts";
+import {bucketStart} from "./realtime.ts";
 
 /**
  * 캔들과 같은 순번의 지표 값. 아직 계산할 수 없는 앞부분은 null.
@@ -264,6 +265,32 @@ export const relativeStrength = (candles: Candle[], period: number): Series => {
             : 100 - 100 / (1 + averageGain / averageLoss);
     }
     return result;
+};
+
+/**
+ * 일별 값(오래된 순)을 캔들마다 더한다. 같은 기간(bucketStart)의 날끼리 합치므로 주봉·월봉·연봉은 그 기간의 합이다.
+ * 캔들 시각이 기간의 첫날인지 마지막 날인지와 상관없이 기간으로 맞춘다.
+ * 받은 날이 하나도 없는 캔들은 null(받지 못한 과거, 아직 오지 않은 오늘 값). 분봉은 계산하지 않는다(빈 목록).
+ * 가장 오래된 날이 든 기간은 그 앞의 날을 아직 받지 못했을 수 있어, 그날이 기간의 첫날이거나
+ * complete(더 받을 과거가 없음)일 때만 채운다. 이어 받는 쪽(useInvestorFlows)도 같은 기준(기간의 첫날까지)으로 멈춘다.
+ */
+export const dailySums = (
+    candles: Candle[], days: { time: number, value: number }[], interval: CandleInterval | null, complete: boolean,
+): Series => {
+    if (!interval || interval.unit === 'minute') return [];
+    const totals = new Map<number, number>();
+    days.forEach(({time, value}) => {
+        const bucket = bucketStart(time, interval);
+        totals.set(bucket, (totals.get(bucket) ?? 0) + value);
+    });
+    const oldest = days.length > 0 ? bucketStart(days[0].time, interval) : null;
+    // 가장 오래된 날이 그 기간의 첫날(일봉은 늘 그렇다)이 아니면 앞의 날이 빠졌을 수 있다
+    const oldestPartial = oldest !== null && days[0].time > oldest && !complete;
+    return candles.map(candle => {
+        const bucket = bucketStart(candle.time, interval);
+        if (oldest === null || bucket < oldest || (bucket === oldest && oldestPartial)) return null;
+        return totals.get(bucket) ?? null;
+    });
 };
 
 /** MACD. 종가 기준 */

@@ -120,6 +120,13 @@ const settingQueryOptions = queryOptions<ChartSetting>({
 export const useChartTradesSetting = (): boolean => useQuery(settingQueryOptions).data?.trades ?? false;
 
 /**
+ * 보조지표 하나를 켜 두었는지. 지표에 쓸 값을 차트 밖에서 조회하는 화면(수급 지표)이 설정 창의 스위치를 따라가려고 쓴다.
+ * 처음 상태가 꺼짐(defaultOn: false)인 지표에만 쓸 것. 켠 것을 저장한 경우만 켜진 것으로 본다
+ */
+export const useChartIndicatorOn = (key: string): boolean =>
+    useQuery(settingQueryOptions).data?.indicators?.[key]?.on === true;
+
+/**
  * 저장을 모아서 보낸다. schedule 로 맡긴 저장은 마지막으로 맡긴 뒤 delayMs 가 지나면 한 번만 실행되고,
  * 그 사이에 다시 맡기면 앞의 것은 버린다. flush 는 밀린 저장을 기다리지 않고 바로 실행한다.
  * waiting 은 아직 저장이 끝나지 않은 것이 있는지(보내지 않았거나, 보내고 응답을 기다리는 중).

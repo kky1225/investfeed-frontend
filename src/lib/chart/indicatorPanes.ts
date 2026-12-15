@@ -1,7 +1,10 @@
-import {Candle, ChartStyle, IndicatorConfig, IndicatorType, LineLook, SERIES_WIDTHS, TimeUnit} from "./types.ts";
 import {
-    averageTrueRange, bollinger, exponentialMovingAverage, ichimoku, macd, onBalanceVolume, relativeStrength, Series,
-    simpleAverage, stochastic, volumeAverage, volumeWeightedAverage,
+    Candle, CandleInterval, ChartStyle, IndicatorConfig, IndicatorType, InvestorFlow, InvestorFlows, LineLook, SERIES_WIDTHS,
+    TimeUnit,
+} from "./types.ts";
+import {
+    averageTrueRange, bollinger, dailySums, exponentialMovingAverage, ichimoku, macd, onBalanceVolume, relativeStrength,
+    Series, simpleAverage, stochastic, volumeAverage, volumeWeightedAverage,
 } from "./indicators.ts";
 import {createLinearScale, formatVolume, niceTicks} from "./scale.ts";
 import {AXIS_LABEL_OFFSET, LEGEND_HEIGHT} from "./constants.ts";
@@ -85,6 +88,8 @@ export interface IndicatorContext {
     timeUnit: TimeUnit,                         // 차트의 주기. 분봉에서만 뜻이 있는 지표(VWAP)가 본다
     formatPrice: (value: number) => string,     // 캔들 가격과 같은 자릿수의 표기. 가격 단위의 지표(ATR)가 쓴다
     priceDecimals: () => number,                // 캔들 가격의 소수 자릿수. 캔들이 바뀌면 달라지므로 쓸 때 읽는다
+    interval: CandleInterval | null,            // 캔들 한 개가 담는 기간. 일별 값을 주·달·해로 합치는 지표(수급)가 본다
+    investorFlows: InvestorFlows | null,        // 일별 순매수 금액. 수급 지표가 쓴다. 받지 않았으면 null
 }
 
 /** 사용자가 모양(색·굵기·점선)을 바꿀 수 있는 선 하나. 색은 style.lineColors 안에서의 순번 */
@@ -112,6 +117,8 @@ export interface IndicatorDefinition extends IndicatorShape {
     label: string,
     placement: IndicatorInstance['placement'],
     defaultOn: boolean,     // 처음 쓰는 사람에게 켜져 있는지
+    // 별도 영역 지표지만 하나만 켤 수 있는지. 설정값이 없어 둘째를 켜도 같은 것을 그리는 지표(수급)
+    single?: boolean,
     /** params 와 looks(colors 와 같은 순서의 선 모양)는 resolveIndicator 를 거친 값(개수와 범위가 맞음) */
     create: (candles: Candle[], params: number[], looks: LineLook[], context: IndicatorContext) => IndicatorInstance,
 }
@@ -532,6 +539,78 @@ const volumeAverageDefinition: IndicatorDefinition = {
     },
 };
 
+const FLOW_UNIT = 100_000_000;  // 수급 금액은 억 원 단위로 적는다
+const FLOW_TICKS = 2;
+
+/** 수급 금액 표기: 억 원 단위, 소수 첫째 자리 */
+const formatFlow = (value: number): string =>
+    `${(value / FLOW_UNIT).toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1})}억`;
+
+/**
+ * 수급 지표(외국인·연기금 순매수 금액). 0 을 기준으로 순매수는 위로 상승색, 순매도는 아래로 하락색 막대를 그린다.
+ * 일봉은 그날 값, 주봉·월봉·연봉은 그 기간의 합이다. 분봉에서는 영역만 두고 그리지 않는다.
+ */
+const flowDefinition = (name: string, pick: (flow: InvestorFlow) => number): IndicatorDefinition => ({
+    label: `${name} (일봉 이상)`,
+    placement: 'pane',
+    defaultOn: false,
+    single: true,
+    params: [],
+    // 막대는 상승색·하락색으로 뜻을 나타내므로 바꿀 수 없다.
+    colors: [],
+    create: (candles, _params, _looks, {interval, investorFlows}) => {
+        const days = (investorFlows?.days ?? []).map(flow => ({time: flow.time, value: pick(flow)}));
+        const values = dailySums(candles, days, interval, investorFlows?.complete ?? false);
+        return {
+            placement: 'pane',
+            format: formatFlow,
+            draw: ({painter, range, style, plotWidth, top, bottom, scaleTop, scaleBottom, guide}) => {
+                // 보이는 구간의 값과 0 이 모두 들어가게 잡는다.
+                const ctx = painter.ctx;
+                const end = range.from + range.count;
+                const visible = values.slice(range.from, end).filter(isNumber);
+                const min = Math.min(0, ...visible);
+                const max = Math.max(0, ...visible) || (min < 0 ? 0 : 1);
+                const toY = createLinearScale(min, max, scaleTop, scaleBottom);
+                guide(toY(0), '0');
+                if (visible.length > 0) {
+                    niceTicks(min, max, FLOW_TICKS).values
+                        .filter(value => value !== 0)
+                        .forEach(value => guide(toY(value), formatFlow(value)));
+                }
+
+                painter.clipped(top, bottom, plotWidth, () => {
+                    const bodyWidth = painter.bodyWidth(range);
+                    const zeroY = painter.px(toY(0));
+                    for (let index = range.from; index < end; index++) {
+                        const value = values[index];
+                        if (!isNumber(value)) continue;
+                        const valueY = painter.px(toY(value));
+                        ctx.fillStyle = value >= 0 ? style.upColor : style.downColor;
+                        ctx.fillRect(
+                            painter.centerX(index, range) - Math.floor(bodyWidth / 2),
+                            Math.min(zeroY, valueY),
+                            bodyWidth,
+                            Math.max(1, Math.abs(valueY - zeroY)),
+                        );
+                    }
+                });
+                return {min, max};
+            },
+            legend: (index, style) => {
+                const value = values[index];
+                return [
+                    [name, style.textColor],
+                    [
+                        isNumber(value) ? `${formatFlow(value)} 원` : '-',
+                        !isNumber(value) ? style.textColor : textColorOf(style, value >= 0 ? style.upColor : style.downColor),
+                    ],
+                ];
+            },
+        };
+    },
+});
+
 /** 지표 등록부. 적힌 순서가 설정 창에 보이는 순서다. */
 export const INDICATORS: Record<IndicatorType, IndicatorDefinition> = {
     bollinger: bollingerDefinition,
@@ -544,6 +623,8 @@ export const INDICATORS: Record<IndicatorType, IndicatorDefinition> = {
     stochastic: stochasticDefinition,
     obv: obvDefinition,
     atr: atrDefinition,
+    foreignFlow: flowDefinition('외국인 순매수', flow => flow.foreign),
+    pensionFlow: flowDefinition('연기금 순매수', flow => flow.pension),
 };
 
 /** 저장된 설정값을 쓸 수 있는 값으로 맞춘다: 빠졌거나 숫자가 아니면 기본값, 범위를 벗어나면 끝값, 정수 항목은 반올림 */

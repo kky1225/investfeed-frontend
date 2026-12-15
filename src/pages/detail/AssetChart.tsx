@@ -16,7 +16,10 @@ import type {ComparisonMarket} from "../../components/chart/useChartComparisons.
 import {mergeCandles} from "../../lib/chart/merge.ts";
 import {candleDecimalsOf} from "../../lib/chart/scale.ts";
 import {USD_TARGET_DECIMALS} from "../../lib/priceInput.ts";
-import type {Candle, PriceLine} from "../../lib/chart/types.ts";
+import type {Candle, IndicatorType, PriceLine} from "../../lib/chart/types.ts";
+import {INDICATORS} from "../../lib/chart/indicatorPanes.ts";
+import {bucketStart} from "../../lib/chart/realtime.ts";
+import {useInvestorFlows} from "./useInvestorFlows.ts";
 import {requireOk} from "../../lib/apiResponse.ts";
 import {fetchPriceTargets, updatePriceTarget} from "../../api/notification/NotificationApi.ts";
 import type {PriceTarget} from "../../type/NotificationType.ts";
@@ -31,7 +34,7 @@ import {createViewLink, ViewSync} from "../../lib/chart/viewLink.ts";
 import {fetchCandlePage, hasCandleHistory} from "./chartHistory.ts";
 import {createComparisonSource} from "./chartComparison.ts";
 import {averagePriceLineOf, tradeMarkersOf} from "./chartTrades.ts";
-import {useChartTradesSetting} from "../../components/chart/useChartStorage.ts";
+import {useChartIndicatorOn, useChartTradesSetting} from "../../components/chart/useChartStorage.ts";
 import {fetchStockTrades} from "../../api/holding/HoldingApi.ts";
 import {
     requestSecondaryAuth, useSecondaryAuthLockedContent, useSecondaryAuthUnlocked,
@@ -46,6 +49,12 @@ const TRADE_PRICE_FORMATS: Record<StockTradeMarket, (price: number) => string> =
     KR: price => Math.round(price).toLocaleString(),
     US: price => price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 4}),
 };
+
+// 수급 지표는 국내 종목만 조회할 수 있다. 다른 자산의 차트에서 쓸 보조지표는 이 둘을 뺀 나머지
+const FLOW_INDICATORS: IndicatorType[] = ['foreignFlow', 'pensionFlow'];
+const NON_FLOW_INDICATORS = (Object.keys(INDICATORS) as IndicatorType[]).filter(type => !FLOW_INDICATORS.includes(type));
+const FLOW_FAILED_NOTICE = '수급을 불러오지 못해 지표가 비어 있습니다.';
+const FLOW_PARTIAL_NOTICE = '수급을 다 불러오지 못해 받아 둔 값까지만 표시합니다.';
 
 export interface AssetChartProps {
     market: ChartMarket,
@@ -276,6 +285,26 @@ const AssetChart = ({
     const tradesNotice = myTrades.failedBrokers.length > 0
         ? `${myTrades.failedBrokers.join(', ')} 조회에 실패해 그 증권사의 매매가 빠져 있습니다.`
         : undefined;
+    // 수급 지표(외국인·연기금 순매수). 국내 종목에만 있고, 둘 중 하나라도 켜 둔 동안 일봉 이상에서만 조회한다.
+    // 분봉에서는 조회하지 않아 영역만 남는다. 다른 자산의 설정 창에는 두 지표가 보이지 않는다.
+    const flowMarket = market === 'STOCK';
+    const foreignFlowOn = useChartIndicatorOn('foreignFlow');
+    const pensionFlowOn = useChartIndicatorOn('pensionFlow');
+    const shownInterval = candleIntervalOf(shownType);
+    const flowSince = fullCandles[0] && shownInterval.unit !== 'minute' ? bucketStart(fullCandles[0].time, shownInterval) : null;
+    const {flows: investorFlows, failed: flowsFailed} = useInvestorFlows(
+        code, flowMarket && (foreignFlowOn || pensionFlowOn) && !isMinuteChart(shownType), flowSince,
+    );
+    // 실패 안내는 켜 둔 지표에만 적는다. 받아 둔 값이 있으면 그 값은 그대로 그린다
+    const flowNotice = !flowsFailed ? undefined
+        : investorFlows && investorFlows.days.length > 0 ? FLOW_PARTIAL_NOTICE : FLOW_FAILED_NOTICE;
+    const indicatorNotices = useMemo(
+        () => (flowNotice
+            ? {foreignFlow: foreignFlowOn ? flowNotice : undefined, pensionFlow: pensionFlowOn ? flowNotice : undefined}
+            : undefined),
+        [flowNotice, foreignFlowOn, pensionFlowOn],
+    );
+
     const formatTradePrice = TRADE_PRICE_FORMATS[tradeMarket ?? 'KR'];
     const tradeMarkers = useMemo(
         () => tradeMarkersOf(fullCandles, myTrades.trades, minutesOf(shownType), formatTradePrice),
@@ -365,6 +394,9 @@ const AssetChart = ({
                         tradeMarkers={tradeMarkers}
                         onTradesChange={tradeMarket ? handleTradesChange : undefined}
                         tradesNotice={tradesNotice}
+                        indicators={flowMarket ? undefined : NON_FLOW_INDICATORS}
+                        investorFlows={investorFlows}
+                        indicatorNotices={indicatorNotices}
                         toolbarStart={wide ? controls : undefined}
                         height={height}
                         crosshairLink={crosshairLink}

@@ -150,7 +150,21 @@ export const CHART_TYPES: ChartType[] = ['candle', 'hollow', 'bar', 'line', 'are
 export type IndicatorType =
     | 'bollinger' | 'ichimoku' | 'ema' | 'vwap'     // 가격 영역
     | 'volumeAverage'                               // 거래량 영역
-    | 'rsi' | 'macd' | 'stochastic' | 'obv' | 'atr';    // 별도 영역
+    | 'rsi' | 'macd' | 'stochastic' | 'obv' | 'atr' // 별도 영역
+    | 'foreignFlow' | 'pensionFlow';                // 별도 영역. 캔들 말고 setInvestorFlows 로 받은 수급으로 그린다
+
+/** 하루의 순매수 금액(원). 순매도면 음수 */
+export interface InvestorFlow {
+    time: number,       // 그날 0시 (epoch ms, 기기 현지 시각). 일봉 캔들의 time 과 같은 기준
+    foreign: number,    // 외국인
+    pension: number,    // 연기금
+}
+
+/** 수급 지표가 쓰는 일별 순매수 금액 */
+export interface InvestorFlows {
+    days: InvestorFlow[],   // 오래된 순
+    complete: boolean,      // 더 받을 과거가 없는지. 가장 오래된 날이 든 주·달·해도 받은 날만으로 합을 적는다
+}
 
 /** 이동평균선·지표 선의 굵기 단계 (설정 창에서 고르는 값, 백엔드 검증과 같은 범위 안) */
 export const SERIES_WIDTHS = [1, 2, 3];

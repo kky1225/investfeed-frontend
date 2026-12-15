@@ -36,7 +36,7 @@ import {
 } from "../../lib/chart/CandleChart.ts";
 import {
     Anchor, Candle, CandleInterval, CHART_TYPES, ChartType, ContextMenuRequest, Drawing, DrawingState, DrawingStyle,
-    FIBONACCI_DEFAULT_LEVELS, DrawingTool, IndicatorConfig, IndicatorType,
+    FIBONACCI_DEFAULT_LEVELS, DrawingTool, IndicatorConfig, IndicatorType, InvestorFlows,
     MAGNET_MODES, MagnetMode, MAX_DRAWING_TEXT_LENGTH, MAX_DRAWINGS, PaneResize, PriceLine, SeriesStroke, TextRequest, TimeUnit,
     TradeMarker,
 } from "../../lib/chart/types.ts";
@@ -78,6 +78,9 @@ export interface CandleChartProps {
     // 설정 창의 "내 매매 표시" 스위치를 바꾸면 부른다. 주면 설정 창에 그 스위치가 생긴다(내 매매를 조회할 수 있는 화면만 준다)
     onTradesChange?: (visible: boolean) => void,
     tradesNotice?: string,          // 내 매매 스위치 아래에 적을 알림 (일부 증권사의 조회 실패 등)
+    // 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 수급 지표를 쓸 수 있는 차트만 indicators 에 넣고 이것을 준다
+    investorFlows?: InvestorFlows | null,
+    indicatorNotices?: Partial<Record<IndicatorType, string>>,  // 지표 스위치 아래에 적을 알림 (수급 조회 실패 등)
     // 화면 왼쪽 끝이 받아 둔 캔들의 처음에 가까워지면 부른다. 가까운 동안 여러 번 부르므로
     // 받는 쪽에서 요청 중이거나 더 받을 것이 없으면 무시해야 한다 (useCandleHistory 의 loadOlder)
     // 돌려주는 값은 한 페이지를 받았는지다. 날짜로 이동이 과거 구간을 이어 받을 때 다음 요청 시점을 정하는 데 쓴다
@@ -173,7 +176,7 @@ const CandleChart = ({
     candles, timeUnit, interval, countdown = false, sessionDay = 'midnight', maxPriceDecimals, extremePrefix = '', seriesKey, assetType, assetCode, toolbarStart, onLoadOlder, hasOlder = false, comparison, onPriceLineMove,
     onPriceTarget, canPriceTarget,
     movingAverages = DEFAULT_MOVING_AVERAGES, indicators = DEFAULT_INDICATORS, priceLines = NO_PRICE_LINES,
-    tradeMarkers = NO_TRADE_MARKERS, onTradesChange, tradesNotice,
+    tradeMarkers = NO_TRADE_MARKERS, onTradesChange, tradesNotice, investorFlows = null, indicatorNotices,
     height = 400, crosshairLink, viewLink,
 }: CandleChartProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -459,9 +462,9 @@ const CandleChart = ({
             },
         }] : []),
         ...indicators.flatMap((type): IndicatorEntry[] => {
-            const {label, defaultOn, placement} = INDICATORS[type];
+            const {label, defaultOn, placement, single} = INDICATORS[type];
             const first = {key: type, label, defaultOn, shape: INDICATORS[type], type};
-            if (placement !== 'pane') return [first];
+            if (placement !== 'pane' || single) return [first];
             const secondKey = `${type}${SECOND_SUFFIX}`;
             return [
                 {...first, secondKey},
@@ -494,8 +497,9 @@ const CandleChart = ({
                 : null,
             customized: !sameValues(resolved.params, initial.params) || !sameValues(resolved.colors, initial.colors)
                 || !sameValues(resolved.widths, initial.widths) || !sameValues(resolved.dashes, initial.dashes),
+            notice: entry.type && !entry.second ? indicatorNotices?.[entry.type] : undefined,
         };
-    }), [entries, indicatorSettings]);
+    }), [entries, indicatorSettings, indicatorNotices]);
 
     // 엔진에 넘길 것: 켜 둔 이동평균선의 기간과 선 모양, 켜 둔 보조지표의 설정값과 선 모양
     const activeAverages = useMemo(() => {
@@ -728,6 +732,10 @@ const CandleChart = ({
     useEffect(() => {
         engineRef.current?.setTradeMarkers(tradeMarkers);
     }, [tradeMarkers]);
+
+    useEffect(() => {
+        engineRef.current?.setInvestorFlows(investorFlows);
+    }, [investorFlows]);
 
     useEffect(() => {
         engineRef.current?.setComparisons(comparisons, comparisonAlign);

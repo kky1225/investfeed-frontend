@@ -1,6 +1,6 @@
 import {
     Anchor, Candle, ChartStyle, ChartType, Comparison, ContextMenuRequest, Drawing, DrawingStyle, DrawingTool, IndicatorConfig, MagnetMode,
-    CandleInterval, PaneResize, PaneSizes, PriceLine, SeriesStroke, TextRequest, TimeUnit, TradeMarker,
+    CandleInterval, InvestorFlows, PaneResize, PaneSizes, PriceLine, SeriesStroke, TextRequest, TimeUnit, TradeMarker,
 } from "./types.ts";
 import {bucketEnd} from "./realtime.ts";
 import {heikinAshi, movingAverage, Series} from "./indicators.ts";
@@ -165,6 +165,7 @@ export class CandleChartEngine {
     private tradeMarkers: TradeMarker[] = [];
     // tradeMarkers 를 캔들 순번으로 찾게 만든 것. 캔들이나 표시가 바뀌면 다시 만든다
     private tradeMarkersByIndex = new Map<number, TradeMarker[]>();
+    private investorFlows: InvestorFlows | null = null;     // 수급 지표가 쓰는 일별 순매수 금액
     private hasOlder = false;       // 더 받을 과거 구간이 남아 있는지
     private comparisons: Comparison[] = [];
     private comparisonAlign: ComparisonAlign = 'time';
@@ -595,6 +596,13 @@ export class CandleChartEngine {
         this.scheduleDraw();
     }
 
+    /** 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 받지 않았거나 지우려면 null */
+    setInvestorFlows(flows: InvestorFlows | null) {
+        this.investorFlows = flows;
+        this.seriesStale = true;
+        this.scheduleDraw();
+    }
+
     private indexTradeMarkers() {
         this.tradeMarkersByIndex = new Map();
         if (this.tradeMarkers.length === 0) return;
@@ -611,7 +619,10 @@ export class CandleChartEngine {
      * countdown 이면 현재가 라벨 아래에 마지막 캔들이 마감하기까지 남은 시간을 적는다(시각은 기기 시계를 따른다).
      */
     setCandleInterval(interval: CandleInterval | null, countdown: boolean) {
-        if (interval !== this.candleInterval) this.futureTimeline = null;
+        if (interval !== this.candleInterval) {
+            this.futureTimeline = null;
+            this.seriesStale = true;    // 수급 지표는 일별 값을 이 기간으로 합친다
+        }
         this.candleInterval = interval;
         this.countdownOn = countdown;
         window.clearInterval(this.countdownTimer);
@@ -859,6 +870,8 @@ export class CandleChartEngine {
             // 등락폭 지표(MACD·ATR)의 자릿수는 적는 자릿수의 상한(maxDecimals)을 적용하기 전 값으로 정한다.
             // 상한을 따르면 저가 종목의 작은 값이 0 으로 뭉개진다
             priceDecimals: () => this.measuredDecimals,
+            interval: this.candleInterval,
+            investorFlows: this.investorFlows,
         };
         const instances = this.indicatorConfigs.map(config => createIndicator(config, this.candles, context));
         this.paneIndicators = instances.filter(instance => instance.placement === 'pane');

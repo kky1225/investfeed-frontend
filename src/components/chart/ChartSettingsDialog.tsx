@@ -59,6 +59,7 @@ export interface ChartIndicatorOption {
     // 설정값 하나가 선 하나인 지표(이동평균선 등)면 선을 더하고 뺄 수 있는지. 그런 지표는 params 와 colors 가 같은 순서의 선들이다
     lines: { canAdd: boolean, canRemove: boolean } | null,
     customized: boolean,    // 설정값·선 모양·선 개수를 기본에서 바꿔 둔 상태인지
+    notice?: string,        // 스위치 아래에 적을 알림 (수급 조회 실패 등)
 }
 
 /** 지표에서 바꾼 것. 준 항목만 바뀐다 */
@@ -325,6 +326,9 @@ const ChartSettingsDialog = ({
                                             onChange={change => onIndicatorChange(option.key, change)}
                                         />
                                     </Box>
+                                    {option.notice && (
+                                        <Typography variant="body2" sx={{color: 'warning.main'}}>{option.notice}</Typography>
+                                    )}
                                 </Box>
                             ))}
                         </Stack>

@@ -18,6 +18,12 @@ export const fetchStockCandles = async (stkCd: string, req: StockCandleReq, conf
     return res.data;
 }
 
+/** 차트 수급 지표의 일별 순매수 금액 한 페이지. cursor 없이 부르면 오늘부터, 받은 nextCursor 를 넣으면 그 이전 구간 */
+export const fetchStockInvestorFlows = async (stkCd: string, cursor: string | null, config?: AxiosRequestConfig) => {
+    const res = await api.get(`/stocks/${stkCd}/investor-flows`, {...config, params: {cursor: cursor ?? undefined}});
+    return res.data;
+}
+
 export const fetchStockStream =async (req: StockStreamReq) => {
     const res = await api.post(`/stocks/stream`, req);
     return res.data;

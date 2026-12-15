@@ -31,6 +31,19 @@ export interface StockCandleReq {
     cursor?: string,    // 앞선 응답의 nextCursor. 없으면 가장 최근 구간부터
 }
 
+/** 하루의 순매수 금액(원). 순매수 수량 × 그날 종가. 순매도면 음수 */
+export interface StockInvestorFlow {
+    dt: string,             // yyyyMMdd
+    frgnrInvsrAmt: number,  // 외국인
+    penfndEtcAmt: number,   // 연기금등
+}
+
+/** 차트 수급 지표의 일별 순매수 금액 한 페이지. 최신→과거 순 */
+export interface StockInvestorFlowRes {
+    flows: StockInvestorFlow[],
+    nextCursor: string | null,  // 이 값으로 다시 조회하면 그 이전 구간. null 이면 더 받을 과거가 없다
+}
+
 /** 차트의 과거 구간 한 페이지. 최신→과거 순 */
 export interface StockCandleRes {
     candles: StockChart[],
