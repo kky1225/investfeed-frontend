@@ -38,7 +38,7 @@ import {
     Anchor, Candle, CandleInterval, CHART_TYPES, ChartType, ContextMenuRequest, Drawing, DrawingState, DrawingStyle,
     FIBONACCI_DEFAULT_LEVELS, DrawingTool, IndicatorConfig, IndicatorType, InvestorFlows,
     MAGNET_MODES, MagnetMode, MAX_DRAWING_TEXT_LENGTH, MAX_DRAWINGS, PaneResize, PriceLine, SeriesStroke, TextRequest, TimeUnit,
-    TradeMarker,
+    SignalMarker, TradeMarker,
 } from "../../lib/chart/types.ts";
 import type {SessionDay} from "../../lib/chart/timeAxis.ts";
 import type {ChartCrosshairLink} from "../../lib/chart/crosshairLink.ts";
@@ -78,6 +78,10 @@ export interface CandleChartProps {
     // 설정 창의 "내 매매 표시" 스위치를 바꾸면 부른다. 주면 설정 창에 그 스위치가 생긴다(내 매매를 조회할 수 있는 화면만 준다)
     onTradesChange?: (visible: boolean) => void,
     tradesNotice?: string,          // 내 매매 스위치 아래에 적을 알림 (일부 증권사의 조회 실패 등)
+    signalMarkers?: SignalMarker[], // 캔들 위·아래 글자 표시 (추천 등급). 캔들의 time 에 맞춰 넘길 것
+    // 주면 설정 창에 "추천 등급 표시" 스위치가 생긴다(추천 등급을 보여 줄 수 있는 화면만 준다).
+    // 켜고 끈 것은 차트 설정에 저장하고, 조회는 화면이 useChartGradesSetting 으로 따라간다. notice: 스위치 아래에 적을 알림
+    grades?: { notice?: string },
     // 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 수급 지표를 쓸 수 있는 차트만 indicators 에 넣고 이것을 준다
     investorFlows?: InvestorFlows | null,
     indicatorNotices?: Partial<Record<IndicatorType, string>>,  // 지표 스위치 아래에 적을 알림 (수급 조회 실패 등)
@@ -103,6 +107,7 @@ const DEFAULT_MOVING_AVERAGES = [5, 20, 60, 120];
 const DEFAULT_INDICATORS = Object.keys(INDICATORS) as IndicatorType[];
 const NO_PRICE_LINES: PriceLine[] = [];
 const NO_TRADE_MARKERS: TradeMarker[] = [];
+const NO_SIGNAL_MARKERS: SignalMarker[] = [];
 const NO_MOVING_AVERAGES: { periods: number[], colors: number[], strokes: SeriesStroke[] } = {
     periods: [], colors: [], strokes: [],
 };
@@ -176,7 +181,8 @@ const CandleChart = ({
     candles, timeUnit, interval, countdown = false, sessionDay = 'midnight', maxPriceDecimals, extremePrefix = '', seriesKey, assetType, assetCode, toolbarStart, onLoadOlder, hasOlder = false, comparison, onPriceLineMove,
     onPriceTarget, canPriceTarget,
     movingAverages = DEFAULT_MOVING_AVERAGES, indicators = DEFAULT_INDICATORS, priceLines = NO_PRICE_LINES,
-    tradeMarkers = NO_TRADE_MARKERS, onTradesChange, tradesNotice, investorFlows = null, indicatorNotices,
+    tradeMarkers = NO_TRADE_MARKERS, onTradesChange, tradesNotice, signalMarkers = NO_SIGNAL_MARKERS, grades: gradesOption,
+    investorFlows = null, indicatorNotices,
     height = 400, crosshairLink, viewLink,
 }: CandleChartProps) => {
     const containerRef = useRef<HTMLDivElement>(null);
@@ -197,6 +203,7 @@ const CandleChart = ({
         magnetIndicators, setMagnetIndicators,
         grid, setGrid,
         trades, setTrades,
+        grades, setGrades,
         volumeRatio: savedVolumeRatio, setVolumeRatio,
         mainHeight: savedMainHeight, setMainHeight,
         setIndicatorHeight,
@@ -734,6 +741,10 @@ const CandleChart = ({
     }, [tradeMarkers]);
 
     useEffect(() => {
+        engineRef.current?.setSignalMarkers(signalMarkers);
+    }, [signalMarkers]);
+
+    useEffect(() => {
         engineRef.current?.setInvestorFlows(investorFlows);
     }, [investorFlows]);
 
@@ -990,6 +1001,7 @@ const CandleChart = ({
                         onTradesChange(visible);
                     },
                 }}
+                grades={gradesOption && {visible: grades, notice: gradesOption.notice, onChange: setGrades}}
                 onSaveImage={saveImage}
                 comparison={comparison && {
                     items: comparisonItems,

@@ -2,6 +2,17 @@ export type RecommendType = 'STRONG_BUY' | 'BUY' | 'HOLD' | 'SELL' | 'STRONG_SEL
 
 export type TodayDirection = 'MATCH' | 'MISMATCH';
 
+/** 한 종목의 하루 추천 등급. 그날 22시 추천 배치가 산출한 등급에 회원의 보정 지표 설정을 적용한 값 */
+export interface RecommendGrade {
+    date: string,           // 등급을 산출한 거래일 (yyyyMMdd)
+    type: RecommendType,
+}
+
+/** 한 종목의 추천 등급 이력. 추천 후보에 든 날만 있다(오래된 순) */
+export interface RecommendGradeHistoryRes {
+    grades: RecommendGrade[],
+}
+
 export interface RecommendListItem {
     type: RecommendType, // 추천 등급
     stkCd: string, // 종목코드

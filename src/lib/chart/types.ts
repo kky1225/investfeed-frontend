@@ -31,6 +31,18 @@ export interface TradeMarker {
 }
 
 /**
+ * 캔들 위·아래에 적는 짧은 글자 표시(추천 등급 등).
+ * buy 는 캔들 아래에 상승색, sell 은 캔들 위에 하락색, neutral 은 캔들 아래에 글자색으로 적는다.
+ * 같은 쪽에 내 매매 화살표가 있으면 화살표 바깥에 적는다.
+ */
+export interface SignalMarker {
+    time: number,           // 표시할 캔들의 time. 그 시각의 캔들이 없으면 그리지 않는다
+    side: 'buy' | 'sell' | 'neutral',
+    text: string,           // 캔들 옆에 적는 글자
+    lines: string[],        // 십자선이 그 캔들에 왔을 때 적는 줄
+}
+
+/**
  * 비교 종목 하나. 주 종목과 같은 주기의 캔들을 주면, 가격 영역에 등락률로 맞춘 선으로 겹쳐 그린다.
  * 비교 종목이 하나라도 있으면 가격축은 퍼센트 축이 된다.
  */

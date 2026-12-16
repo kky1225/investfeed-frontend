@@ -1,6 +1,7 @@
 import {
     Anchor, Candle, ChartStyle, ChartType, Comparison, ContextMenuRequest, Drawing, DrawingStyle, DrawingTool, IndicatorConfig, MagnetMode,
-    CandleInterval, InvestorFlows, PaneResize, PaneSizes, PriceLine, SeriesStroke, TextRequest, TimeUnit, TradeMarker,
+    CandleInterval, InvestorFlows, PaneResize, PaneSizes, PriceLine, SeriesStroke, SignalMarker, TextRequest, TimeUnit,
+    TradeMarker,
 } from "./types.ts";
 import {bucketEnd} from "./realtime.ts";
 import {heikinAshi, movingAverage, Series} from "./indicators.ts";
@@ -165,6 +166,9 @@ export class CandleChartEngine {
     private tradeMarkers: TradeMarker[] = [];
     // tradeMarkers 를 캔들 순번으로 찾게 만든 것. 캔들이나 표시가 바뀌면 다시 만든다
     private tradeMarkersByIndex = new Map<number, TradeMarker[]>();
+    private signalMarkers: SignalMarker[] = [];
+    // signalMarkers 를 캔들 순번으로 찾게 만든 것. 캔들이나 표시가 바뀌면 다시 만든다
+    private signalMarkersByIndex = new Map<number, SignalMarker[]>();
     private investorFlows: InvestorFlows | null = null;     // 수급 지표가 쓰는 일별 순매수 금액
     private hasOlder = false;       // 더 받을 과거 구간이 남아 있는지
     private comparisons: Comparison[] = [];
@@ -307,7 +311,7 @@ export class CandleChartEngine {
         }
         this.candles = candles;
         this.timeUnit = timeUnit;
-        this.indexTradeMarkers();
+        this.indexMarkers();
         this.measurePrices();
         // 지표는 다시 계산할 것만 표시해 두고, 그리기 직전(또는 값을 읽을 때) 한 번만 계산한다(ensureSeries).
         // 체결은 한 프레임 안에도 여러 건 오는데, 화면에는 마지막 결과만 보이기 때문이다.
@@ -592,7 +596,14 @@ export class CandleChartEngine {
     /** 내 매매 표시. 캔들의 time 이 같은 표시만 그린다. 비우면 지운다. */
     setTradeMarkers(tradeMarkers: TradeMarker[]) {
         this.tradeMarkers = tradeMarkers;
-        this.indexTradeMarkers();
+        this.indexMarkers();
+        this.scheduleDraw();
+    }
+
+    /** 캔들 위·아래 글자 표시(추천 등급 등). 캔들의 time 이 같은 표시만 그린다. 비우면 지운다. */
+    setSignalMarkers(signalMarkers: SignalMarker[]) {
+        this.signalMarkers = signalMarkers;
+        this.indexMarkers();
         this.scheduleDraw();
     }
 
@@ -603,15 +614,21 @@ export class CandleChartEngine {
         this.scheduleDraw();
     }
 
-    private indexTradeMarkers() {
-        this.tradeMarkersByIndex = new Map();
-        if (this.tradeMarkers.length === 0) return;
-        const indexByTime = new Map(this.candles.map((candle, index) => [candle.time, index]));
-        this.tradeMarkers.forEach(marker => {
-            const index = indexByTime.get(marker.time);
-            if (index === undefined) return;
-            this.tradeMarkersByIndex.set(index, [...this.tradeMarkersByIndex.get(index) ?? [], marker]);
-        });
+    /** 내 매매·글자 표시를 캔들 순번으로 찾게 묶는다. 캔들의 time 과 같은 표시만 남는다 */
+    private indexMarkers() {
+        const empty = this.tradeMarkers.length === 0 && this.signalMarkers.length === 0;
+        const indexByTime = empty ? new Map<number, number>() : new Map(this.candles.map((candle, index) => [candle.time, index]));
+        const byIndex = <T extends { time: number }>(markers: T[]) => {
+            const grouped = new Map<number, T[]>();
+            markers.forEach(marker => {
+                const index = indexByTime.get(marker.time);
+                if (index === undefined) return;
+                grouped.set(index, [...grouped.get(index) ?? [], marker]);
+            });
+            return grouped;
+        };
+        this.tradeMarkersByIndex = byIndex(this.tradeMarkers);
+        this.signalMarkersByIndex = byIndex(this.signalMarkers);
     }
 
     /**
@@ -1594,6 +1611,9 @@ export class CandleChartEngine {
                 : this.priceLines,
             activePriceLine: drag?.id ?? this.hoveredPriceLine,
             tradeMarks: [...this.tradeMarkersByIndex].flatMap(([index, markers]) => markers.map(({side}) => ({index, side}))),
+            signalMarks: [...this.signalMarkersByIndex].flatMap(([index, markers]) => (
+                markers.map(({side, text}) => ({index, side, text}))
+            )),
             comparisons: this.comparisons.map(({color}, order) => ({closes: this.comparisonCloses[order] ?? [], color})),
             flatByPrevClose: this.flatByPrevClose,
             grid: this.grid,
@@ -1646,13 +1666,16 @@ export class CandleChartEngine {
         );
         drawIndicatorLegends(painter, layout, style, index);
 
-        // 십자선이 매매가 있는 캔들에 오면 그 내역을 마우스 옆에 적는다. 매수는 상승색, 매도는 하락색.
-        const markers = pointed === null ? undefined : this.tradeMarkersByIndex.get(pointed);
-        if (markers && pointer) {
-            drawTradeTooltip(painter, layout, style, pointer, markers.flatMap(({side, lines}) => {
-                const color = textColorOf(style, side === 'buy' ? style.upColor : style.downColor);
-                return lines.map(text => ({text, color}));
-            }));
+        // 십자선이 글자 표시나 매매가 있는 캔들에 오면 그 내역을 마우스 옆에 적는다(글자 표시가 먼저).
+        // 매수 쪽은 상승색, 매도 쪽은 하락색, 중립은 글자색.
+        if (pointed !== null && pointer) {
+            const colorOf = (side: 'buy' | 'sell' | 'neutral') => textColorOf(
+                style, side === 'buy' ? style.upColor : side === 'sell' ? style.downColor : style.textColor,
+            );
+            const markers = [...this.signalMarkersByIndex.get(pointed) ?? [], ...this.tradeMarkersByIndex.get(pointed) ?? []];
+            drawTradeTooltip(painter, layout, style, pointer, markers.flatMap(({side, lines}) => (
+                lines.map(text => ({text, color: colorOf(side)}))
+            )));
         }
     }
 

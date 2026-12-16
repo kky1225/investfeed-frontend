@@ -1,7 +1,9 @@
 import type {AxiosRequestConfig} from "axios";
 import api from "../../axios.ts";
 import {StockStreamReq} from "../../type/StockType.ts";
-import type {RecommendSettingReq, RecommendSettingRes} from "../../type/RecommendType.ts";
+import type {
+    RecommendGradeHistoryRes, RecommendSettingReq, RecommendSettingRes,
+} from "../../type/RecommendType.ts";
 import type {ApiResponse} from "../../type/AuthType";
 
 export const fetchRecommendList = async (config?: AxiosRequestConfig) => {
@@ -11,6 +13,13 @@ export const fetchRecommendList = async (config?: AxiosRequestConfig) => {
 
 export const fetchRecommendListStream = async (req: StockStreamReq) => {
     const res = await api.post(`/stock/recommendations/stream`, req);
+    return res.data;
+}
+
+export const fetchRecommendGrades = async (
+    stkCd: string, config?: AxiosRequestConfig,
+): Promise<ApiResponse<RecommendGradeHistoryRes>> => {
+    const res = await api.get<ApiResponse<RecommendGradeHistoryRes>>(`/stock/recommendations/${stkCd}/grades`, config);
     return res.data;
 }
 

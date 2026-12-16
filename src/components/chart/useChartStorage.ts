@@ -119,6 +119,9 @@ const settingQueryOptions = queryOptions<ChartSetting>({
 /** "내 매매 표시"를 켜 두었는지. 차트 밖(조회를 맡는 화면)에서 설정 창의 스위치를 따라가려고 쓴다 */
 export const useChartTradesSetting = (): boolean => useQuery(settingQueryOptions).data?.trades ?? false;
 
+/** "추천 등급 표시"를 켜 두었는지. 차트 밖(조회를 맡는 화면)에서 설정 창의 스위치를 따라가려고 쓴다 */
+export const useChartGradesSetting = (): boolean => useQuery(settingQueryOptions).data?.grades ?? false;
+
 /**
  * 보조지표 하나를 켜 두었는지. 지표에 쓸 값을 차트 밖에서 조회하는 화면(수급 지표)이 설정 창의 스위치를 따라가려고 쓴다.
  * 처음 상태가 꺼짐(defaultOn: false)인 지표에만 쓸 것. 켠 것을 저장한 경우만 켜진 것으로 본다
@@ -319,6 +322,7 @@ export const useChartStorage = (assetType: AssetType | undefined, assetCode: str
     const magnetIndicators = settingQuery.data?.magnetIndicators ?? false;
     const grid = settingQuery.data?.grid ?? true;
     const trades = settingQuery.data?.trades ?? false;
+    const grades = settingQuery.data?.grades ?? false;
     // 영역 크기. 바꾼 적이 없으면 null 이고 차트가 기본 크기를 쓴다
     const volumeRatio = settingQuery.data?.volumeRatio ?? null;
     const mainHeight = settingQuery.data?.mainHeight ?? null;
@@ -398,7 +402,7 @@ export const useChartStorage = (assetType: AssetType | undefined, assetCode: str
         if (!settingReady) return;
         const next: ChartSetting = {
             indicators, chartType, logScale, percentScale, drawingToolbar, flatByPrevClose, magnet,
-            magnetIndicators, grid, trades, volumeRatio, mainHeight, paneOrder, ...change,
+            magnetIndicators, grid, trades, grades, volumeRatio, mainHeight, paneOrder, ...change,
         };
         queryClient.setQueryData(SETTINGS_KEY, next);
         scheduleSettingSave(mode => {
@@ -450,6 +454,7 @@ export const useChartStorage = (assetType: AssetType | undefined, assetCode: str
     const setMagnetIndicators = (enabled: boolean) => saveSetting({magnetIndicators: enabled});
     const setGrid = (visible: boolean) => saveSetting({grid: visible});
     const setTrades = (visible: boolean) => saveSetting({trades: visible});
+    const setGrades = (visible: boolean) => saveSetting({grades: visible});
     // 영역 크기. null 을 주면 저장한 값을 지워 기본 크기로 돌린다
     const setVolumeRatio = (ratio: number | null) => saveSetting({volumeRatio: ratio});
     const setMainHeight = (height: number | null) => saveSetting({mainHeight: height});
@@ -493,6 +498,7 @@ export const useChartStorage = (assetType: AssetType | undefined, assetCode: str
         magnetIndicators, setMagnetIndicators,
         grid, setGrid,
         trades, setTrades,
+        grades, setGrades,
         volumeRatio, setVolumeRatio,
         mainHeight, setMainHeight,
         setIndicatorHeight,

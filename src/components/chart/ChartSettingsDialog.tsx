@@ -94,6 +94,9 @@ interface ChartSettingsDialogProps {
     // 내 매매(매수·매도 지점, 평단가 선) 표시. 내 매매를 보여 줄 수 있는 화면에서만 준다
     // notice: 스위치 아래에 적을 알림 (일부 증권사의 조회 실패 등)
     trades?: { visible: boolean, onChange: (visible: boolean) => void, notice?: string },
+    // 추천 등급 표시. 추천 등급을 보여 줄 수 있는 화면(국내 종목, 추천 권한이 있는 회원)에서만 준다
+    // notice: 스위치 아래에 적을 알림 (조회 실패 등)
+    grades?: { visible: boolean, onChange: (visible: boolean) => void, notice?: string },
     onSaveImage: () => void,                   // 지금 보이는 차트를 이미지 파일로 내려받는다
     comparison?: ChartComparisonFieldProps,     // 종목 비교. 비교를 쓸 수 있는 화면에서만 준다
     fullscreen: boolean,                        // 차트를 화면 가득 띄워 둔 상태인지
@@ -251,7 +254,7 @@ const ChartSettingsDialog = ({
     onIndicatorChange, onIndicatorReset, paneItems, onPaneMove,
     drawingToolbar, onDrawingToolbarChange,
     logScale, onLogScaleChange, percentScale, onPercentScaleChange,
-    flatByPrevClose, onFlatByPrevCloseChange, grid, onGridChange, trades, onSaveImage,
+    flatByPrevClose, onFlatByPrevCloseChange, grid, onGridChange, trades, grades, onSaveImage,
     comparison, fullscreen, onFullscreenChange,
 }: ChartSettingsDialogProps) => (
     // 창은 화면 다른 곳에 따로 그려지므로, 색 단추가 차트의 색을 쓸 수 있게 색 변수를 걸어 준다.
@@ -439,6 +442,31 @@ const ChartSettingsDialog = ({
                     </Typography>
                     {trades.notice && (
                         <Typography variant="body2" sx={{color: 'warning.main', mt: 1}}>{trades.notice}</Typography>
+                    )}
+
+                    <Divider sx={{my: 2}}/>
+                </>
+            )}
+
+            {grades && (
+                <>
+                    <Typography variant="subtitle2" sx={{color: 'text.secondary', mb: 1}}>추천 등급</Typography>
+                    <FormGroup>
+                        <FormControlLabel
+                            label="추천 등급 표시"
+                            control={
+                                <Switch checked={grades.visible} onChange={(_event, checked) => grades.onChange(checked)}/>
+                            }
+                        />
+                    </FormGroup>
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
+                        켜면 추천 후보에 든 날의 등급을 일봉 캔들 위(매도 쪽)·아래(매수·중립)에 글자로 적습니다.
+                        이웃한 날의 글자와 겹칠 만큼 가까우면 점으로 찍고, 마우스를 올리면 등급이 보입니다.
+                        추천 화면에서 켠 보정 지표와 위험 종목 제외 설정을 반영하고, 장 분위기 보정은 반영하지 않습니다.
+                        2026년 8월 23일까지의 등급은 보정 지표를 반영하지 않은 수급 등급입니다.
+                    </Typography>
+                    {grades.notice && (
+                        <Typography variant="body2" sx={{color: 'warning.main', mt: 1}}>{grades.notice}</Typography>
                     )}
 
                     <Divider sx={{my: 2}}/>

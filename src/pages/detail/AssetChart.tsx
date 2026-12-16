@@ -34,8 +34,15 @@ import {createViewLink, ViewSync} from "../../lib/chart/viewLink.ts";
 import {fetchCandlePage, hasCandleHistory} from "./chartHistory.ts";
 import {createComparisonSource} from "./chartComparison.ts";
 import {averagePriceLineOf, tradeMarkersOf} from "./chartTrades.ts";
-import {useChartIndicatorOn, useChartTradesSetting} from "../../components/chart/useChartStorage.ts";
+import {gradeMarkersOf} from "./chartGrades.ts";
+import {
+    useChartGradesSetting, useChartIndicatorOn, useChartTradesSetting,
+} from "../../components/chart/useChartStorage.ts";
 import {fetchStockTrades} from "../../api/holding/HoldingApi.ts";
+import {fetchRecommendGrades} from "../../api/recommend/RecommendApi.ts";
+import {useAuth} from "../../context/AuthContext.tsx";
+import type {RecommendGradeHistoryRes} from "../../type/RecommendType.ts";
+import type {SignalMarker} from "../../lib/chart/types.ts";
 import {
     requestSecondaryAuth, useSecondaryAuthLockedContent, useSecondaryAuthUnlocked,
 } from "../../lib/secondaryAuth.ts";
@@ -55,6 +62,10 @@ const FLOW_INDICATORS: IndicatorType[] = ['foreignFlow', 'pensionFlow'];
 const NON_FLOW_INDICATORS = (Object.keys(INDICATORS) as IndicatorType[]).filter(type => !FLOW_INDICATORS.includes(type));
 const FLOW_FAILED_NOTICE = '수급을 불러오지 못해 지표가 비어 있습니다.';
 const FLOW_PARTIAL_NOTICE = '수급을 다 불러오지 못해 받아 둔 값까지만 표시합니다.';
+const NO_GRADES: RecommendGradeHistoryRes = {grades: []};
+const NO_GRADE_MARKERS: SignalMarker[] = [];
+const GRADES_FAILED_NOTICE = '추천 등급을 불러오지 못했습니다.';
+const GRADES_SWITCH = {};
 
 export interface AssetChartProps {
     market: ChartMarket,
@@ -305,6 +316,31 @@ const AssetChart = ({
         [flowNotice, foreignFlowOn, pensionFlowOn],
     );
 
+    // 추천 등급. 국내 종목이고 추천 권한이 있는 회원만 설정 창에 스위치가 있고, 켜 둔 동안 일봉에서만 조회해 찍는다.
+    // 보정 지표 설정이 바뀌면 등급도 달라지므로 받아 둔 등급을 오래 쓰지 않는다(차트를 열 때마다 다시 받는다).
+    const {hasPermission} = useAuth();
+    const gradeMarket = market === 'STOCK' && hasPermission('STOCK_RECOMMEND', 'READ');
+    const gradesOn = useChartGradesSetting() && gradeMarket;
+    const gradesShown = gradesOn && shownType === 'DAY';
+    const gradesQuery = useQuery({
+        queryKey: ['recommendGrades', code],
+        queryFn: async ({signal}) => requireOk(await fetchRecommendGrades(code, {signal, skipGlobalError: true}), NO_GRADES),
+        enabled: gradesShown,
+        staleTime: 0,
+        retry: false,
+        refetchOnWindowFocus: false,
+    });
+    const gradeData = gradesShown ? gradesQuery.data : undefined;
+    const gradeMarkers = useMemo(
+        () => (gradeData ? gradeMarkersOf(gradeData.grades ?? []) : NO_GRADE_MARKERS),
+        [gradeData],
+    );
+    const gradesOption = useMemo(
+        () => (!gradeMarket ? undefined
+            : gradesShown && gradesQuery.isError ? {notice: GRADES_FAILED_NOTICE} : GRADES_SWITCH),
+        [gradeMarket, gradesShown, gradesQuery.isError],
+    );
+
     const formatTradePrice = TRADE_PRICE_FORMATS[tradeMarket ?? 'KR'];
     const tradeMarkers = useMemo(
         () => tradeMarkersOf(fullCandles, myTrades.trades, minutesOf(shownType), formatTradePrice),
@@ -394,6 +430,8 @@ const AssetChart = ({
                         tradeMarkers={tradeMarkers}
                         onTradesChange={tradeMarket ? handleTradesChange : undefined}
                         tradesNotice={tradesNotice}
+                        signalMarkers={gradeMarkers}
+                        grades={gradesOption}
                         indicators={flowMarket ? undefined : NON_FLOW_INDICATORS}
                         investorFlows={investorFlows}
                         indicatorNotices={indicatorNotices}

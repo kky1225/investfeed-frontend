@@ -32,10 +32,22 @@ const TRADE_MARK_GAP = 4;           // 캔들과 화살촉 끝 사이
 const TRADE_MARK_LINE_WIDTH = 1.5;  // 화살표 선 굵기
 const TRADE_MARK_HALO = 1;          // 화살표를 둘러싼 바탕색 테두리의 두께
 
+// 캔들 위·아래 글자 표시(추천 등급 등)
+const SIGNAL_MARK_GAP = 4;          // 캔들(또는 같은 쪽의 내 매매 화살표)과 글자 사이
+const SIGNAL_MARK_HALO = 2;         // 글자를 둘러싼 바탕색 테두리의 두께
+const SIGNAL_DOT_RADIUS = 2.5;      // 캔들 간격이 좁아 글자 대신 찍는 점의 반지름
+
 /** 내 매매 표시 하나: 캔들 순번과 방향 */
 export interface TradeMark {
     index: number,
     side: 'buy' | 'sell',
+}
+
+/** 글자 표시 하나: 캔들 순번, 방향, 적을 글자 */
+export interface SignalMark {
+    index: number,
+    side: 'buy' | 'sell' | 'neutral',
+    text: string,
 }
 
 /** 현재가 라벨이 차지한 자리. line: 현재가 선의 높이(라벨은 가격 영역 안으로 당겨져 선과 어긋날 수 있다). */
@@ -81,6 +93,7 @@ export interface MainInput {
     priceLines: PriceLine[],
     activePriceLine: string | null, // 마우스를 올렸거나 끌고 있는 가격선의 id. 그 선을 강조해 그린다
     tradeMarks: TradeMark[],        // 내 매매 표시
+    signalMarks: SignalMark[],      // 캔들 위·아래 글자 표시 (추천 등급 등)
     // 비교 종목: 주 종목의 캔들 순번에 맞춘 종가와 선 색 순번. 있으면 percentScale 도 켜서 넘길 것
     comparisons: { closes: Series, color: number }[],
     flatByPrevClose: boolean,
@@ -539,6 +552,70 @@ const drawTradeMarks = (frame: Frame, tradeMarks: TradeMark[]) => {
 };
 
 /**
+ * 글자 표시(추천 등급 등): buy·neutral 은 캔들 아래, sell 은 캔들 위에 가운데 맞춰 적는다.
+ * 같은 캔들의 같은 쪽에 내 매매 화살표가 있으면 화살표를 캔들에 붙여 두고 글자는 그 바깥에 적는다.
+ * 같은 쪽(위·아래)의 이웃 표시와 글자가 겹칠 만큼 가까운 표시는 같은 색의 작은 점으로 찍는다(둘 다 점이 된다).
+ * 이웃이 멀거나 없는 표시는 글자로 적는다. 점에서도 십자선을 올리면 위 장이 내용을 적고, 확대하면 글자로 돌아간다.
+ * 선·영역 차트는 꼬리가 없으므로 종가 높이에 붙인다. 가격 영역을 벗어나면 가장자리에 붙여 적는다.
+ * 캔들·지표 선 위에서도 읽히게 바탕색 테두리를 두른다.
+ */
+const drawSignalMarks = (frame: Frame, signalMarks: SignalMark[], tradeMarks: TradeMark[]) => {
+    const {painter, style, chartType, shapes, range, priceTop, priceBottom, priceY} = frame;
+    const last = range.from + range.count;
+    const shown = signalMarks.filter(({index}) => shapes[index] && index >= range.from && index < last);
+    if (shown.length === 0) return;
+    const ctx = painter.ctx;
+    const gap = painter.px(SIGNAL_MARK_GAP);
+    const halo = painter.px(SIGNAL_MARK_HALO);
+    const spacing = painter.px(range.spacing);
+    // 글자 폭(테두리 포함)과, 같은 쪽 이웃의 글자와 겹치는지. 겹치면 이웃끼리 모두 점으로 찍는다
+    const widths = shown.map(({text}) => ctx.measureText(text).width + halo * 2);
+    const sideOf = (side: SignalMark['side']) => (side === 'sell' ? 'above' : 'below');
+    const crowded = shown.map(({index, side}, order) => shown.some((other, otherOrder) => (
+        otherOrder !== order && sideOf(other.side) === sideOf(side)
+        && Math.abs(other.index - index) * spacing < (widths[order] + widths[otherOrder]) / 2
+    )));
+    // 같은 쪽 화살표가 차지하는 길이 (캔들과 화살촉 사이 + 화살표 길이)
+    const arrow = painter.px(TRADE_MARK_GAP + TRADE_MARK_LENGTH);
+    const closeOnly = isCloseOnly(chartType);
+    const arrows = new Set(tradeMarks.map(({index, side}) => `${index}|${side}`));
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = halo * 2;
+    ctx.strokeStyle = style.backgroundColor;
+    shown.forEach(({index, side, text}, order) => {
+        const candle = shapes[index];
+        const asText = !crowded[order];
+        // 캔들 쪽으로 붙는 표시의 반 높이 (글자는 글자 높이의 반, 점은 반지름)
+        const half = asText ? painter.px(FONT_SIZE) / 2 : painter.px(SIGNAL_DOT_RADIUS);
+        const top = painter.px(priceTop) + half + halo;
+        const bottom = painter.px(priceBottom) - half - halo;
+        const below = side !== 'sell';
+        const toward = below ? 1 : -1;     // 캔들에서 멀어지는 방향 (아래는 +, 위는 -)
+        const price = closeOnly ? candle.close : below ? candle.low : candle.high;
+        const offset = (arrows.has(`${index}|${below ? 'buy' : 'sell'}`) ? arrow : 0) + gap + half;
+        const y = clamp(painter.px(priceY(price)) + toward * offset, top, bottom);
+        const x = painter.centerX(index, range);
+        const color = textColorOf(
+            style, side === 'buy' ? style.upColor : side === 'sell' ? style.downColor : style.textColor,
+        );
+        if (asText) {
+            ctx.strokeText(text, x, y);
+            ctx.fillStyle = color;
+            ctx.fillText(text, x, y);
+            return;
+        }
+        ctx.beginPath();
+        ctx.arc(x, y, half, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = color;
+        ctx.fill();
+    });
+    ctx.restore();
+};
+
+/**
  * 축 라벨의 가운데 높이를 가격 영역 안으로 당긴다. 값이 영역 가장자리에 있어도 라벨이 옆 영역을 덮지 않는다.
  * extra: 라벨 아래로 덧붙는 높이(현재가 라벨의 남은 시간 줄).
  */
@@ -899,7 +976,10 @@ export const renderMain = (painter: Painter, input: MainInput): Layout | null =>
     drawBorders(frame);
     drawCandles(frame, averages, averageColors, averageStrokes, priceOverlays, volumeOverlays);
     // 오른쪽 끝에 반쯤 걸친 캔들의 세모가 가격축 위로 넘어가지 않게, 캔들처럼 가격 영역 안에서 자른다.
-    painter.clipped(frame.priceTop, frame.priceBottom, frame.plotWidth, () => drawTradeMarks(frame, input.tradeMarks));
+    painter.clipped(frame.priceTop, frame.priceBottom, frame.plotWidth, () => {
+        drawTradeMarks(frame, input.tradeMarks);
+        drawSignalMarks(frame, input.signalMarks, input.tradeMarks);
+    });
     const currentPriceTag = drawCurrentPrice(frame);
     // 비교 종목과 가격선의 축 라벨은 한데 모아, 서로와 현재가 라벨을 비켜 쌓는다.
     const comparisonTags = visibleComparisons(frame);
