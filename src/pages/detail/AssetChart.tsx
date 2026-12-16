@@ -17,7 +17,6 @@ import {mergeCandles} from "../../lib/chart/merge.ts";
 import {candleDecimalsOf} from "../../lib/chart/scale.ts";
 import {USD_TARGET_DECIMALS} from "../../lib/priceInput.ts";
 import type {Candle, IndicatorType, PriceLine} from "../../lib/chart/types.ts";
-import {INDICATORS} from "../../lib/chart/indicatorPanes.ts";
 import {bucketStart} from "../../lib/chart/realtime.ts";
 import {useInvestorFlows} from "./useInvestorFlows.ts";
 import {requireOk} from "../../lib/apiResponse.ts";
@@ -48,7 +47,7 @@ import {
 } from "../../lib/secondaryAuth.ts";
 import type {StockTradeMarket, StockTradeRes} from "../../type/HoldingType.ts";
 
-// 내 매매를 조회할 수 있는 자산과 그 시장. 여기 없는 자산(코인·지수·원자재)은 설정 창에 스위치가 없다
+// 내 매매를 조회할 수 있는 자산과 그 시장. 여기 없는 자산(코인·지수·원자재)은 스위치가 있어도 조회·인증 요청 없이 설정만 바뀐다
 const TRADE_MARKETS: Partial<Record<ChartMarket, StockTradeMarket>> = {STOCK: 'KR', US_STOCK: 'US'};
 const NO_TRADES: StockTradeRes = {trades: [], holdings: [], failedBrokers: []};
 // 내 매매의 단가 표기. 원화는 원 단위로, 달러는 소수 둘째~넷째 자리까지
@@ -57,9 +56,11 @@ const TRADE_PRICE_FORMATS: Record<StockTradeMarket, (price: number) => string> =
     US: price => price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 4}),
 };
 
-// 수급 지표는 국내 종목만 조회할 수 있다. 다른 자산의 차트에서 쓸 보조지표는 이 둘을 뺀 나머지
+// 수급 지표는 국내 종목만 조회할 수 있다. 다른 자산의 차트도 설정 창에는 두지만(목록이 어느 차트에서든 같게) 그리지 않는다
 const FLOW_INDICATORS: IndicatorType[] = ['foreignFlow', 'pensionFlow'];
-const NON_FLOW_INDICATORS = (Object.keys(INDICATORS) as IndicatorType[]).filter(type => !FLOW_INDICATORS.includes(type));
+// 종목 비교에서 조회 권한이 없어 목록을 비울 종류
+const NO_BLOCKED_MARKETS: ComparisonMarket[] = [];
+const COMMODITY_BLOCKED: ComparisonMarket[] = ['COMMODITY'];
 const FLOW_FAILED_NOTICE = '수급을 불러오지 못해 지표가 비어 있습니다.';
 const FLOW_PARTIAL_NOTICE = '수급을 다 불러오지 못해 받아 둔 값까지만 표시합니다.';
 const NO_GRADES: RecommendGradeHistoryRes = {grades: []};
@@ -286,8 +287,9 @@ const AssetChart = ({
         gcTime: 0,
     });
     // 스위치를 켰는데 인증 전이면 그 자리에서 2차 비밀번호를 묻는다. 인증하면 위 조회가 바로 시작된다.
+    // 내 매매를 조회할 수 없는 차트(코인·지수·원자재)에서는 설정만 바꾸고 인증을 묻지 않는다(보여 줄 매매가 없다).
     const handleTradesChange = (visible: boolean) => {
-        if (visible && !unlocked) requestSecondaryAuth();
+        if (visible && !unlocked && tradeMarket) requestSecondaryAuth();
     };
     // 이 화면을 연 뒤에 받은 내역만, 인증된 동안에만 보여 준다.
     const myTrades = tradesOn && unlocked && tradesQuery.isSuccess && tradesQuery.isFetchedAfterMount
@@ -297,7 +299,7 @@ const AssetChart = ({
         ? `${myTrades.failedBrokers.join(', ')} 조회에 실패해 그 증권사의 매매가 빠져 있습니다.`
         : undefined;
     // 수급 지표(외국인·연기금 순매수). 국내 종목에만 있고, 둘 중 하나라도 켜 둔 동안 일봉 이상에서만 조회한다.
-    // 분봉에서는 조회하지 않아 영역만 남는다. 다른 자산의 설정 창에는 두 지표가 보이지 않는다.
+    // 분봉에서는 조회하지 않아 영역만 남는다. 다른 자산의 설정 창에도 두 지표가 보이지만 inactiveIndicators 로 넘겨 그리지 않는다.
     const flowMarket = market === 'STOCK';
     const foreignFlowOn = useChartIndicatorOn('foreignFlow');
     const pensionFlowOn = useChartIndicatorOn('pensionFlow');
@@ -316,10 +318,12 @@ const AssetChart = ({
         [flowNotice, foreignFlowOn, pensionFlowOn],
     );
 
-    // 추천 등급. 국내 종목이고 추천 권한이 있는 회원만 설정 창에 스위치가 있고, 켜 둔 동안 일봉에서만 조회해 찍는다.
+    // 추천 등급. 추천 권한이 있는 회원이면 어느 차트에서든 설정 창에 스위치가 있다(목록이 어느 차트에서든 같게).
+    // 조회와 표시는 국내 종목 차트에서, 켜 둔 동안 일봉에서만 한다.
     // 보정 지표 설정이 바뀌면 등급도 달라지므로 받아 둔 등급을 오래 쓰지 않는다(차트를 열 때마다 다시 받는다).
     const {hasPermission} = useAuth();
-    const gradeMarket = market === 'STOCK' && hasPermission('STOCK_RECOMMEND', 'READ');
+    const gradesAllowed = hasPermission('STOCK_RECOMMEND', 'READ');
+    const gradeMarket = market === 'STOCK' && gradesAllowed;
     const gradesOn = useChartGradesSetting() && gradeMarket;
     const gradesShown = gradesOn && shownType === 'DAY';
     const gradesQuery = useQuery({
@@ -336,9 +340,9 @@ const AssetChart = ({
         [gradeData],
     );
     const gradesOption = useMemo(
-        () => (!gradeMarket ? undefined
+        () => (!gradesAllowed ? undefined
             : gradesShown && gradesQuery.isError ? {notice: GRADES_FAILED_NOTICE} : GRADES_SWITCH),
-        [gradeMarket, gradesShown, gradesQuery.isError],
+        [gradesAllowed, gradesShown, gradesQuery.isError],
     );
 
     const formatTradePrice = TRADE_PRICE_FORMATS[tradeMarket ?? 'KR'];
@@ -353,9 +357,15 @@ const AssetChart = ({
     }, [targetLines, myTrades, formatTradePrice, tradeMarket]);
 
     // 종목 비교: 일봉 이상은 종류를 섞어, 분봉은 같은 종류끼리만 비교한다.
+    // 원자재 권한이 없으면 '원자재' 버튼은 두되 목록을 비운다(조회하면 권한 없음 창이 떠 화면을 벗어난다).
+    const commodityAllowed = hasPermission('COMMODITY', 'READ');
     const comparison = useMemo(
-        () => (rule.comparison ? createComparisonSource(market as ComparisonMarket, shownType, code) : undefined),
-        [rule.comparison, market, shownType, code],
+        () => (rule.comparison
+            ? createComparisonSource(
+                market as ComparisonMarket, shownType, code, commodityAllowed ? NO_BLOCKED_MARKETS : COMMODITY_BLOCKED,
+            )
+            : undefined),
+        [rule.comparison, market, shownType, code, commodityAllowed],
     );
 
     // 목표가 알림 창은 국내 주식 목표가를 원 단위 정수로만 받는다. 1원 미만 단위가 있는 가격은 반올림하면 값과 방향이 달라지므로
@@ -428,11 +438,11 @@ const AssetChart = ({
                         // 차트 안에 떠 있는 최고·최저 글자는 원화로 오해하기 쉬워 달러 기호를 붙인다
                         extremePrefix={market === 'US_STOCK' ? '$' : undefined}
                         tradeMarkers={tradeMarkers}
-                        onTradesChange={tradeMarket ? handleTradesChange : undefined}
+                        onTradesChange={handleTradesChange}
                         tradesNotice={tradesNotice}
                         signalMarkers={gradeMarkers}
                         grades={gradesOption}
-                        indicators={flowMarket ? undefined : NON_FLOW_INDICATORS}
+                        inactiveIndicators={flowMarket ? undefined : FLOW_INDICATORS}
                         investorFlows={investorFlows}
                         indicatorNotices={indicatorNotices}
                         toolbarStart={wide ? controls : undefined}

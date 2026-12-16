@@ -45,7 +45,7 @@ export const MARKET_CHART_RULES: Record<ChartMarket, MarketChartRule> = {
     },
     COMMODITY: {
         minutes: [1, 3, 5, 30], defaultMinute: 1, year: false, countdown: true,
-        assetType: 'STOCK', codeSuffix: '_COMMODITY', comparison: false, sessionDay: 'midnight',
+        assetType: 'STOCK', codeSuffix: '_COMMODITY', comparison: true, sessionDay: 'midnight',
     },
 };
 

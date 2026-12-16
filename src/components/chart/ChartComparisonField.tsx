@@ -26,14 +26,14 @@ export interface ChartComparisonFieldProps {
 
 // 문장 안에서 종류를 가리키는 말
 const MARKET_NOUNS: Record<ComparisonMarket, string> = {
-    STOCK: '국내 종목', US_STOCK: '미국 종목', CRYPTO: '코인', INDEX: '지수',
+    STOCK: '국내 종목', US_STOCK: '미국 종목', CRYPTO: '코인', INDEX: '지수', COMMODITY: '원자재',
 };
 const SEARCH_DELAY_MS = 300;   // 입력이 멈추고 이만큼 지나면 검색한다
 const SWATCH_SIZE = 12;
 
 /**
  * 설정 창의 종목 비교 칸: 종목을 검색해 더하고, 더해 둔 종목을 지운다.
- * 일봉 이상에서는 국내·미국·코인 중 어디서 찾을지 고르고, 분봉에서는 보고 있는 종목과 같은 종류에서만 찾는다.
+ * 일봉 이상에서는 국내·미국·코인·지수·원자재 중 어디서 찾을지 고르고, 분봉에서는 보고 있는 종목과 같은 종류에서만 찾는다.
  */
 const ChartComparisonField = ({
     items, max, market, mixed, selfKey, onSearch, onAdd, onRemove,
@@ -186,7 +186,8 @@ const ChartComparisonField = ({
                                 {item.name}
                                 <Typography component="span" variant="caption" sx={{color: 'text.secondary', ml: 1}}>
                                     {COMPARISON_MARKET_LABELS[item.market]} · {item.code}
-                                    {!item.shown && ' · 분봉에서는 표시하지 않음'}
+                                    {/* 섞어 비교하는 주기에서 숨는 것은 연봉이 없는 종류뿐이다 */}
+                                    {!item.shown && (mixed ? ' · 연봉에서는 표시하지 않음' : ' · 분봉에서는 표시하지 않음')}
                                 </Typography>
                             </Typography>
                             <Tooltip title="비교에서 빼기">
@@ -208,9 +209,12 @@ const ChartComparisonField = ({
             </Typography>
             <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.5}}>
                 {mixed
-                    ? '일봉·주봉·월봉·연봉에서는 국내 주식·미국 주식·코인·지수를 섞어 비교할 수 있습니다.'
+                    ? '일봉·주봉·월봉·연봉에서는 국내 주식·미국 주식·코인·지수·원자재를 섞어 비교할 수 있습니다.'
+                        + ' 원자재는 연봉이 없어 연봉에서는 표시하지 않습니다.'
                     : `분봉에서는 거래 시간이 같은 ${MARKET_NOUNS[market]}끼리만 비교할 수 있습니다.`}
-                {hiddenCount > 0 && ' 다른 종류의 종목은 일봉 이상으로 바꾸면 다시 표시됩니다.'}
+                {hiddenCount > 0 && (mixed
+                    ? ' 원자재는 일봉·주봉·월봉으로 바꾸면 다시 표시됩니다.'
+                    : ' 다른 종류의 종목은 일봉 이상으로 바꾸면 다시 표시됩니다.')}
             </Typography>
         </Box>
     );

@@ -5,14 +5,16 @@ import {mergeCandles} from "../../lib/chart/merge.ts";
 import type {CandlePage} from "./useCandleHistory.ts";
 
 /** 비교할 수 있는 종목의 종류 */
-export type ComparisonMarket = 'STOCK' | 'US_STOCK' | 'CRYPTO' | 'INDEX';
+export type ComparisonMarket = 'STOCK' | 'US_STOCK' | 'CRYPTO' | 'INDEX' | 'COMMODITY';
 
-export const COMPARISON_MARKETS: ComparisonMarket[] = ['STOCK', 'US_STOCK', 'CRYPTO', 'INDEX'];
+export const COMPARISON_MARKETS: ComparisonMarket[] = ['STOCK', 'US_STOCK', 'CRYPTO', 'INDEX', 'COMMODITY'];
 export const COMPARISON_MARKET_LABELS: Record<ComparisonMarket, string> = {
-    STOCK: '국내', US_STOCK: '미국', CRYPTO: '코인', INDEX: '지수',
+    STOCK: '국내', US_STOCK: '미국', CRYPTO: '코인', INDEX: '지수', COMMODITY: '원자재',
 };
 // 수가 적어 검색어 없이도 전체 목록을 보여 주는 종류. search 에 빈 검색어를 넘기면 전체를 돌려줘야 한다
-export const LISTED_MARKETS: ComparisonMarket[] = ['INDEX'];
+export const LISTED_MARKETS: ComparisonMarket[] = ['INDEX', 'COMMODITY'];
+// 연봉이 없는 종류. 연봉 차트에서는 목록에만 두고 그리지 않는다
+export const NO_YEAR_MARKETS: ComparisonMarket[] = ['COMMODITY'];
 
 /** 비교할 수 있는 종목 하나 */
 export interface ComparisonTarget {
@@ -46,7 +48,8 @@ export interface ChartComparisonSource {
 export interface ComparisonItem extends ComparisonTarget {
     key: string,
     color: number,      // 차트의 선 색 목록에서의 순번
-    shown: boolean,     // 지금 주기에서 차트에 그리는지. 분봉에서는 다른 종류의 종목을 그리지 않는다
+    // 지금 주기에서 차트에 그리는지. 분봉에서는 다른 종류의 종목을, 연봉에서는 연봉이 없는 종류(원자재)를 그리지 않는다
+    shown: boolean,
 }
 
 type Picked = Omit<ComparisonItem, 'shown'>;
@@ -80,10 +83,14 @@ export const useChartComparisons = (
     if (picked.key !== assetKey) setPicked({key: assetKey, items: []});
     const pickedItems = picked.key === assetKey ? picked.items : NO_PICKED;
 
-    // 분봉에서는 보고 있는 종목과 같은 종류만 그린다. 목록에는 남겨 두어, 일봉으로 돌아오면 다시 나타난다.
+    // 분봉에서는 보고 있는 종목과 같은 종류만, 연봉에서는 연봉이 있는 종류만 그린다.
+    // 목록에는 남겨 두어, 그릴 수 있는 주기로 돌아오면 다시 나타난다.
     const items = useMemo<ComparisonItem[]>(() => pickedItems.map(item => ({
         ...item,
-        shown: !source || source.mixed || item.market === source.market,
+        shown: !source || (
+            (source.mixed || item.market === source.market)
+            && !(source.align === 'year' && NO_YEAR_MARKETS.includes(item.market))
+        ),
     })), [pickedItems, source]);
 
     const [loaded, setLoaded] = useState<{ key: string, byKey: Record<string, Loaded> }>({key: seriesKey, byKey: {}});
