@@ -11,12 +11,10 @@ import type {UsStockChartType, UsStockDetailRes} from "../../type/UsStockType.ts
 import type {CryptoChartType, CryptoDetailRes} from "../../type/CryptoType.ts";
 import {fetchIndexDetail, fetchIndexList} from "../../api/index/IndexApi.ts";
 import type {IndexChartType, IndexDetailRes, IndexListRes} from "../../type/IndexType.ts";
-import {fetchCommodityDetail, fetchCommodityList} from "../../api/commodity/CommodityApi.ts";
-import type {CommodityChartType, CommodityDetailRes, CommodityListRes} from "../../type/CommodityType.ts";
+import {fetchCommodityCandles, fetchCommodityList} from "../../api/commodity/CommodityApi.ts";
+import type {CommodityListRes} from "../../type/CommodityType.ts";
 import {requireOk} from "../../lib/apiResponse.ts";
-import {cryptoCandles, indexCandles, kiwoomCandles} from "./chartCandles.ts";
-import {isMinuteChart} from "./assetChart.ts";
-import {fetchCandlePage} from "./chartHistory.ts";
+import {cryptoCandles, indexCandles, kiwoomCandles, type KiwoomChartRow} from "./chartCandles.ts";
 
 // 종목 비교에 쓰는 검색과 캔들 조회. 국내 주식·미국 주식·코인·지수·원자재의 주기 이름이 같아(DAY, WEEK …) 그대로 넘긴다.
 
@@ -86,15 +84,14 @@ const fetchPage = async (chartType: string, target: ComparisonTarget, cursor: st
         return singlePage(indexCandles(detail.chartList ?? []));
     }
     if (target.market === 'COMMODITY') {
-        // 일봉 이상은 과거를 이어 받는 조회를 쓰고, 당일 것만 있는 분봉은 상세 조회가 주는 구간이 전부다.
-        if (!isMinuteChart(chartType)) return fetchCandlePage('COMMODITY', target.code, chartType, cursor);
-        const detail = requireOk<CommodityDetailRes>(
-            await fetchCommodityDetail(
-                target.code, {chartType: chartType as CommodityChartType}, {skipGlobalError: true},
+        // 캔들만 받는 조회를 쓴다. 분봉은 당일 것만 있어 서버가 이어 받을 키를 주지 않는다
+        const page = requireOk<{ candles: KiwoomChartRow[], nextCursor?: string | null }>(
+            await fetchCommodityCandles(
+                target.code, {chartType, cursor: cursor ?? undefined}, {skipGlobalError: true},
             ),
             '비교 원자재 차트 조회',
         );
-        return singlePage(kiwoomCandles(detail.commodityChartList ?? []));
+        return {candles: kiwoomCandles(page.candles), nextCursor: page.nextCursor ?? null};
     }
     const detail = requireOk<CryptoDetailRes>(
         await fetchCryptoDetail(target.code, {chartType: chartType as CryptoChartType}, {skipGlobalError: true}),
