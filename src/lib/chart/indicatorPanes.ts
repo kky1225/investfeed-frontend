@@ -119,6 +119,8 @@ export interface IndicatorDefinition extends IndicatorShape {
     defaultOn: boolean,     // 처음 쓰는 사람에게 켜져 있는지
     // 별도 영역 지표지만 하나만 켤 수 있는지. 설정값이 없어 둘째를 켜도 같은 것을 그리는 지표(수급)
     single?: boolean,
+    // 설정 창에서 스위치 아래에 늘 적는 설명. 어느 차트에서 표시되는지처럼, 어느 화면에서 열어도 같은 내용이어야 한다
+    note?: string,
     /** params 와 looks(colors 와 같은 순서의 선 모양)는 resolveIndicator 를 거친 값(개수와 범위가 맞음) */
     create: (candles: Candle[], params: number[], looks: LineLook[], context: IndicatorContext) => IndicatorInstance,
 }
@@ -551,10 +553,11 @@ const formatFlow = (value: number): string =>
  * 일봉은 그날 값, 주봉·월봉·연봉은 그 기간의 합이다. 분봉에서는 영역만 두고 그리지 않는다.
  */
 const flowDefinition = (name: string, pick: (flow: InvestorFlow) => number): IndicatorDefinition => ({
-    label: `${name} (일봉 이상)`,
+    label: name,
     placement: 'pane',
     defaultOn: false,
     single: true,
+    note: '국내 종목의 일봉 이상 차트에만 표시됩니다.',
     params: [],
     // 막대는 상승색·하락색으로 뜻을 나타내므로 바꿀 수 없다.
     colors: [],

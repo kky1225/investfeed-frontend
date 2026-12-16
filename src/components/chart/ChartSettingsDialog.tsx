@@ -59,6 +59,7 @@ export interface ChartIndicatorOption {
     // 설정값 하나가 선 하나인 지표(이동평균선 등)면 선을 더하고 뺄 수 있는지. 그런 지표는 params 와 colors 가 같은 순서의 선들이다
     lines: { canAdd: boolean, canRemove: boolean } | null,
     customized: boolean,    // 설정값·선 모양·선 개수를 기본에서 바꿔 둔 상태인지
+    note?: string,          // 스위치 아래에 늘 적는 설명 (표시되는 차트 조건 등)
     notice?: string,        // 스위치 아래에 적을 알림 (수급 조회 실패 등)
 }
 
@@ -91,10 +92,10 @@ interface ChartSettingsDialogProps {
     onFlatByPrevCloseChange: (enabled: boolean) => void,
     grid: boolean,                              // 격자선을 그을지
     onGridChange: (visible: boolean) => void,
-    // 내 매매(매수·매도 지점, 평단가 선) 표시. 내 매매를 보여 줄 수 있는 화면에서만 준다
+    // 내 매매(매수·매도 지점, 평단가 선) 표시. 어느 차트에서든 준다(표시는 국내·미국 종목 차트에서만)
     // notice: 스위치 아래에 적을 알림 (일부 증권사의 조회 실패 등)
     trades?: { visible: boolean, onChange: (visible: boolean) => void, notice?: string },
-    // 추천 등급 표시. 추천 등급을 보여 줄 수 있는 화면(국내 종목, 추천 권한이 있는 회원)에서만 준다
+    // 추천 등급 표시. 추천 권한이 있는 회원이면 어느 차트에서든 준다(표시는 국내 종목 일봉에서만)
     // notice: 스위치 아래에 적을 알림 (조회 실패 등)
     grades?: { visible: boolean, onChange: (visible: boolean) => void, notice?: string },
     onSaveImage: () => void,                   // 지금 보이는 차트를 이미지 파일로 내려받는다
@@ -329,6 +330,9 @@ const ChartSettingsDialog = ({
                                             onChange={change => onIndicatorChange(option.key, change)}
                                         />
                                     </Box>
+                                    {option.note && (
+                                        <Typography variant="body2" sx={{color: 'text.secondary'}}>{option.note}</Typography>
+                                    )}
                                     {option.notice && (
                                         <Typography variant="body2" sx={{color: 'warning.main'}}>{option.notice}</Typography>
                                     )}
@@ -437,6 +441,7 @@ const ChartSettingsDialog = ({
                         />
                     </FormGroup>
                     <Typography variant="body2" sx={{color: 'text.secondary'}}>
+                        국내·미국 종목 차트에만 표시됩니다.
                         켜면 연동한 증권사의 최근 1년 매수·매도를 캔들에 세모로 표시하고, 보유 중이면 평단가에 선을 긋습니다.
                         2차 인증을 한 동안에만 보입니다. 체결 시각을 주지 않는 증권사(키움)의 매매는 일봉 이상에서만 표시됩니다.
                     </Typography>
@@ -460,6 +465,7 @@ const ChartSettingsDialog = ({
                         />
                     </FormGroup>
                     <Typography variant="body2" sx={{color: 'text.secondary'}}>
+                        국내 종목의 일봉 차트에만 표시됩니다.
                         켜면 추천 후보에 든 날의 등급을 일봉 캔들 위(매도 쪽)·아래(매수·중립)에 글자로 적습니다.
                         이웃한 날의 글자와 겹칠 만큼 가까우면 점으로 찍고, 마우스를 올리면 등급이 보입니다.
                         추천 화면에서 켠 보정 지표와 위험 종목 제외 설정을 반영하고, 장 분위기 보정은 반영하지 않습니다.

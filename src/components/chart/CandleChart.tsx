@@ -67,6 +67,9 @@ export interface CandleChartProps {
     assetCode?: string,
     movingAverages?: number[],  // 이동평균선의 기본 기간(설정 창에서 바꿀 수 있다). 색은 순서대로 success·warning·secondary·grey
     indicators?: IndicatorType[],   // 이 차트에서 쓸 수 있는 보조지표. 기본은 등록된 전부이고, 켜고 끄는 것은 설정 창에서 한다
+    // 설정 창에는 두되 이 차트에는 그리지 않는 지표(국내 종목이 아닌 차트의 수급 지표). 켜 두어도 영역을 만들지 않고
+    // '지표 영역 순서'에도 넣지 않는다. 설정 창의 목록이 어느 차트에서 열어도 같게 하려는 것이다
+    inactiveIndicators?: IndicatorType[],
     priceLines?: PriceLine[],   // 특정 가격에 긋는 가로선 (목표가 등)
     // id 가 있는 가격선을 끌어 다른 가격에 놓으면 부른다. 받아들이려면 바뀐 priceLines 를 넘겨야 한다(넘기지 않으면 선은 제자리로 돌아간다)
     onPriceLineMove?: (id: string, price: number) => void,
@@ -75,14 +78,15 @@ export interface CandleChartProps {
     // 그 가격으로 목표가 알림을 만들 수 있는지. false 면 메뉴에 띄우지 않는다(원 단위 목표가에 소수 가격 등). 비우면 늘 띄운다
     canPriceTarget?: (price: number) => boolean,
     tradeMarkers?: TradeMarker[],   // 내 매매 표시. 캔들의 time 에 맞춰 넘길 것
-    // 설정 창의 "내 매매 표시" 스위치를 바꾸면 부른다. 주면 설정 창에 그 스위치가 생긴다(내 매매를 조회할 수 있는 화면만 준다)
+    // 설정 창의 "내 매매 표시" 스위치를 바꾸면 부른다. 주면 설정 창에 그 스위치가 생긴다
+    // (설정 창 목록이 어느 차트에서든 같도록 모든 차트가 준다. 내 매매를 조회할 수 없는 차트는 설정만 바뀐다)
     onTradesChange?: (visible: boolean) => void,
     tradesNotice?: string,          // 내 매매 스위치 아래에 적을 알림 (일부 증권사의 조회 실패 등)
     signalMarkers?: SignalMarker[], // 캔들 위·아래 글자 표시 (추천 등급). 캔들의 time 에 맞춰 넘길 것
-    // 주면 설정 창에 "추천 등급 표시" 스위치가 생긴다(추천 등급을 보여 줄 수 있는 화면만 준다).
+    // 주면 설정 창에 "추천 등급 표시" 스위치가 생긴다(추천 권한이 있는 회원이면 어느 차트에서든 준다).
     // 켜고 끈 것은 차트 설정에 저장하고, 조회는 화면이 useChartGradesSetting 으로 따라간다. notice: 스위치 아래에 적을 알림
     grades?: { notice?: string },
-    // 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 수급 지표를 쓸 수 있는 차트만 indicators 에 넣고 이것을 준다
+    // 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 수급 지표를 그리는 차트(국내 종목)만 준다
     investorFlows?: InvestorFlows | null,
     indicatorNotices?: Partial<Record<IndicatorType, string>>,  // 지표 스위치 아래에 적을 알림 (수급 조회 실패 등)
     // 화면 왼쪽 끝이 받아 둔 캔들의 처음에 가까워지면 부른다. 가까운 동안 여러 번 부르므로
@@ -108,6 +112,7 @@ const DEFAULT_INDICATORS = Object.keys(INDICATORS) as IndicatorType[];
 const NO_PRICE_LINES: PriceLine[] = [];
 const NO_TRADE_MARKERS: TradeMarker[] = [];
 const NO_SIGNAL_MARKERS: SignalMarker[] = [];
+const NO_INDICATOR_TYPES: IndicatorType[] = [];
 const NO_MOVING_AVERAGES: { periods: number[], colors: number[], strokes: SeriesStroke[] } = {
     periods: [], colors: [], strokes: [],
 };
@@ -180,7 +185,8 @@ interface DrawingHistory {
 const CandleChart = ({
     candles, timeUnit, interval, countdown = false, sessionDay = 'midnight', maxPriceDecimals, extremePrefix = '', seriesKey, assetType, assetCode, toolbarStart, onLoadOlder, hasOlder = false, comparison, onPriceLineMove,
     onPriceTarget, canPriceTarget,
-    movingAverages = DEFAULT_MOVING_AVERAGES, indicators = DEFAULT_INDICATORS, priceLines = NO_PRICE_LINES,
+    movingAverages = DEFAULT_MOVING_AVERAGES, indicators = DEFAULT_INDICATORS, inactiveIndicators = NO_INDICATOR_TYPES,
+    priceLines = NO_PRICE_LINES,
     tradeMarkers = NO_TRADE_MARKERS, onTradesChange, tradesNotice, signalMarkers = NO_SIGNAL_MARKERS, grades: gradesOption,
     investorFlows = null, indicatorNotices,
     height = 400, crosshairLink, viewLink,
@@ -504,6 +510,7 @@ const CandleChart = ({
                 : null,
             customized: !sameValues(resolved.params, initial.params) || !sameValues(resolved.colors, initial.colors)
                 || !sameValues(resolved.widths, initial.widths) || !sameValues(resolved.dashes, initial.dashes),
+            note: entry.type && !entry.second ? INDICATORS[entry.type].note : undefined,
             notice: entry.type && !entry.second ? indicatorNotices?.[entry.type] : undefined,
         };
     }), [entries, indicatorSettings, indicatorNotices]);
@@ -520,10 +527,11 @@ const CandleChart = ({
             : NO_MOVING_AVERAGES;
     }, [indicatorOptions]);
     // 별도 영역 지표는 저장해 둔 순서대로 놓는다. 그 순서에 없는 지표는 뒤에 정해진 순서로 놓인다.
+    // 이 차트에 그리지 않는 지표는 켜 두었어도 넘기지 않는다(영역·순서 목록·높이에 들어가지 않는다).
     const activeIndicators = useMemo<PaneConfig[]>(() => {
         const configs = indicatorOptions.flatMap((option, order): PaneConfig[] => {
             const {type} = entries[order];
-            return option.on && type ? [{
+            return option.on && type && !inactiveIndicators.includes(type) ? [{
                 key: option.key,
                 type,
                 params: option.params.map(param => param.value),
@@ -541,7 +549,7 @@ const CandleChart = ({
             ...configs.filter(config => !isPane(config)),
             ...configs.filter(isPane).sort((a, b) => rank(a) - rank(b)),
         ];
-    }, [entries, indicatorOptions, savedPaneOrder]);
+    }, [entries, indicatorOptions, savedPaneOrder, inactiveIndicators]);
     // 켜 둔 별도 영역 지표. 차트에 놓인 순서대로
     const activePanes = activeIndicators.filter(config => INDICATORS[config.type].placement === 'pane');
     // 설정 창의 "지표 영역 순서"에 보일 것
