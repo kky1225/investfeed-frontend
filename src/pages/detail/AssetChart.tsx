@@ -12,7 +12,7 @@ import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import CandleChart from "../../components/chart/CandleChart.tsx";
 import {ChartToolbarGroup} from "../../components/chart/ChartToolbarControls.tsx";
 import {useCandleHistory} from "../../components/chart/useCandleHistory.ts";
-import type {ComparisonMarket} from "../../components/chart/useChartComparisons.ts";
+import {COMPARISON_MARKETS, type ComparisonMarket} from "../../components/chart/useChartComparisons.ts";
 import {mergeCandles} from "../../lib/chart/merge.ts";
 import {candleDecimalsOf} from "../../lib/chart/scale.ts";
 import {USD_TARGET_DECIMALS} from "../../lib/priceInput.ts";
@@ -58,9 +58,14 @@ const TRADE_PRICE_FORMATS: Record<StockTradeMarket, (price: number) => string> =
 
 // 수급 지표는 국내 종목만 조회할 수 있다. 다른 자산의 차트도 설정 창에는 두지만(목록이 어느 차트에서든 같게) 그리지 않는다
 const FLOW_INDICATORS: IndicatorType[] = ['foreignFlow', 'pensionFlow'];
-// 종목 비교에서 조회 권한이 없어 목록을 비울 종류
-const NO_BLOCKED_MARKETS: ComparisonMarket[] = [];
-const COMMODITY_BLOCKED: ComparisonMarket[] = ['COMMODITY'];
+// 종목 비교의 종류별 조회 권한. 권한이 없는 종류는 버튼은 두고 목록을 비운다(조회하면 권한 없음 창이 떠 화면을 벗어난다)
+const COMPARISON_PERMISSIONS: Record<ComparisonMarket, string> = {
+    STOCK: 'STOCK_DETAIL',
+    US_STOCK: 'US_STOCK_INFO',
+    CRYPTO: 'CRYPTO_PUBLIC',
+    INDEX: 'STOCK_INDEX',
+    COMMODITY: 'COMMODITY',
+};
 const FLOW_FAILED_NOTICE = '수급을 불러오지 못해 지표가 비어 있습니다.';
 const FLOW_PARTIAL_NOTICE = '수급을 다 불러오지 못해 받아 둔 값까지만 표시합니다.';
 const NO_GRADES: RecommendGradeHistoryRes = {grades: []};
@@ -357,15 +362,18 @@ const AssetChart = ({
     }, [targetLines, myTrades, formatTradePrice, tradeMarket]);
 
     // 종목 비교: 일봉 이상은 종류를 섞어, 분봉은 같은 종류끼리만 비교한다.
-    // 원자재 권한이 없으면 '원자재' 버튼은 두되 목록을 비운다(조회하면 권한 없음 창이 떠 화면을 벗어난다).
-    const commodityAllowed = hasPermission('COMMODITY', 'READ');
+    // 조회 권한이 없는 종류는 버튼은 두되 목록을 비운다. 렌더마다 새 배열이 되지 않게 문자열로 비교한다
+    const blockedKey = COMPARISON_MARKETS
+        .filter(target => !hasPermission(COMPARISON_PERMISSIONS[target], 'READ'))
+        .join(',');
     const comparison = useMemo(
         () => (rule.comparison
             ? createComparisonSource(
-                market as ComparisonMarket, shownType, code, commodityAllowed ? NO_BLOCKED_MARKETS : COMMODITY_BLOCKED,
+                market as ComparisonMarket, shownType, code,
+                blockedKey ? blockedKey.split(',') as ComparisonMarket[] : [],
             )
             : undefined),
-        [rule.comparison, market, shownType, code, commodityAllowed],
+        [rule.comparison, market, shownType, code, blockedKey],
     );
 
     // 목표가 알림 창은 국내 주식 목표가를 원 단위 정수로만 받는다. 1원 미만 단위가 있는 가격은 반올림하면 값과 방향이 달라지므로
