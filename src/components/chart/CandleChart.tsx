@@ -1016,6 +1016,7 @@ const CandleChart = ({
                     max: MAX_COMPARISONS,
                     market: comparison.market,
                     mixed: comparison.mixed,
+                    yearly: comparison.align === 'year',
                     selfKey: (comparison.selfCode ?? assetCode)
                         ? comparisonKey(comparison.market, (comparison.selfCode ?? assetCode) as string)
                         : undefined,

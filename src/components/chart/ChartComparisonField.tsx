@@ -11,6 +11,7 @@ import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import {
     COMPARISON_MARKET_LABELS, COMPARISON_MARKETS, ComparisonItem, ComparisonMarket, ComparisonTarget, LISTED_MARKETS,
+    NO_YEAR_MARKETS,
 } from "./useChartComparisons.ts";
 
 export interface ChartComparisonFieldProps {
@@ -18,6 +19,7 @@ export interface ChartComparisonFieldProps {
     max: number,                // 더할 수 있는 최대 수
     market: ComparisonMarket,   // 보고 있는 종목의 종류
     mixed: boolean,             // 지금 주기에서 다른 종류의 종목도 비교할 수 있는지 (일봉 이상)
+    yearly: boolean,            // 지금 주기가 연봉인지. 연봉이 없는 종류는 고를 수 없다
     selfKey?: string,           // 지금 보고 있는 종목. 검색 결과에서 뺀다
     onSearch: (market: ComparisonMarket, keyword: string) => Promise<ComparisonTarget[]>,
     onAdd: (target: ComparisonTarget) => void,
@@ -36,7 +38,7 @@ const SWATCH_SIZE = 12;
  * 일봉 이상에서는 국내·미국·코인·지수·원자재 중 어디서 찾을지 고르고, 분봉에서는 보고 있는 종목과 같은 종류에서만 찾는다.
  */
 const ChartComparisonField = ({
-    items, max, market, mixed, selfKey, onSearch, onAdd, onRemove,
+    items, max, market, mixed, yearly, selfKey, onSearch, onAdd, onRemove,
 }: ChartComparisonFieldProps) => {
     const [picked, setPicked] = useState<ComparisonMarket>(market);     // 고른 종류
     const searchMarket = mixed ? picked : market;
@@ -50,9 +52,11 @@ const ChartComparisonField = ({
 
     // 지수처럼 수가 적은 종류는 전체 목록을 한 번 받아 두고, 입력한 글자로 그 안에서 거른다.
     const listed = LISTED_MARKETS.includes(searchMarket);
+    // 연봉이 없는 종류(원자재)는 연봉에서 더해도 그려지지 않고 비교 칸만 차지하므로, 목록 대신 안내를 보여 준다.
+    const noYear = yearly && NO_YEAR_MARKETS.includes(searchMarket);
     const [fullList, setFullList] = useState<{ market: ComparisonMarket, targets: ComparisonTarget[] } | null>(null);
     useEffect(() => {
-        if (!listed) return;
+        if (!listed || noYear) return;
         let alive = true;
         onSearch(searchMarket, '')
             .then(found => {
@@ -62,7 +66,7 @@ const ChartComparisonField = ({
         return () => {
             alive = false;
         };
-    }, [listed, searchMarket, onSearch]);
+    }, [listed, noYear, searchMarket, onSearch]);
 
     const searchFor = (value: string, target: ComparisonMarket) => {
         setInput(value);
@@ -95,7 +99,7 @@ const ChartComparisonField = ({
     // 보고 있는 종목과 이미 더한 종목은 고를 수 없게 뺀다.
     const excluded = [selfKey, ...items.map(item => item.key)];
     const keyword = input.trim();
-    const found = listed
+    const found = noYear ? [] : listed
         ? (fullList?.market === searchMarket ? fullList.targets : [])
             .filter(option => !keyword || option.name.includes(keyword) || option.code.includes(keyword))
         : options;
@@ -147,7 +151,9 @@ const ChartComparisonField = ({
                         filterOptions={shown => shown}
                         loading={loading}
                         loadingText="검색 중…"
-                        noOptionsText={keyword || listed ? '검색 결과가 없습니다.' : '종목 이름을 입력하세요.'}
+                        noOptionsText={noYear
+                            ? `${MARKET_NOUNS[searchMarket]}는 연봉이 없어 연봉 차트에서는 더할 수 없습니다.`
+                            : keyword || listed ? '검색 결과가 없습니다.' : '종목 이름을 입력하세요.'}
                         blurOnSelect
                         renderInput={params => (
                             <TextField
@@ -210,7 +216,7 @@ const ChartComparisonField = ({
             <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.5}}>
                 {mixed
                     ? '일봉·주봉·월봉·연봉에서는 국내 주식·미국 주식·코인·지수·원자재를 섞어 비교할 수 있습니다.'
-                        + ' 원자재는 연봉이 없어 연봉에서는 표시하지 않습니다.'
+                        + ' 원자재는 연봉이 없어 연봉에서는 더할 수 없고, 미리 더해 둔 것도 표시하지 않습니다.'
                     : `분봉에서는 거래 시간이 같은 ${MARKET_NOUNS[market]}끼리만 비교할 수 있습니다.`}
                 {hiddenCount > 0 && (mixed
                     ? ' 원자재는 일봉·주봉·월봉으로 바꾸면 다시 표시됩니다.'
