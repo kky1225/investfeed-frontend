@@ -23,6 +23,40 @@ const ALIGN_BY: Record<string, ComparisonAlign | undefined> = {
     DAY: 'day', WEEK: 'week', MONTH: 'month', YEAR: 'year',
 };
 
+type ListedMarket = 'INDEX' | 'COMMODITY';
+
+const loadList = async (market: ListedMarket): Promise<ComparisonTarget[]> => {
+    if (market === 'INDEX') {
+        const found = requireOk<IndexListRes | null>(await fetchIndexList({skipGlobalError: true}), '지수 목록 조회');
+        return (found?.indexList ?? []).map(item => ({market, code: item.indsCd, name: item.indsNm}));
+    }
+    const found = requireOk<CommodityListRes | null>(
+        await fetchCommodityList({skipGlobalError: true}), '원자재 목록 조회',
+    );
+    return (found?.commodityList ?? []).map(item => ({market, code: item.stkCd, name: item.stkNm}));
+};
+
+// 지수·원자재 목록(이름·코드). 목록 조회는 시세까지 함께 받아 무거워서, 비교 칸이 열릴 때마다 받지 않고
+// 페이지를 새로 열기 전까지 한 번 받은 것을 쓴다. 실패했거나 빈 목록이면 두지 않고 다음에 다시 받는다
+const listCache: Partial<Record<ListedMarket, Promise<ComparisonTarget[]>>> = {};
+
+const cachedList = (market: ListedMarket): Promise<ComparisonTarget[]> => {
+    const cached = listCache[market];
+    if (cached) return cached;
+    const loading = loadList(market).then(
+        list => {
+            if (!list.length && listCache[market] === loading) delete listCache[market];
+            return list;
+        },
+        error => {
+            if (listCache[market] === loading) delete listCache[market];
+            throw error;
+        },
+    );
+    listCache[market] = loading;
+    return loading;
+};
+
 const search = async (market: ComparisonMarket, keyword: string): Promise<ComparisonTarget[]> => {
     if (market === 'STOCK') {
         const found = requireOk<{ stkCd: string, stkNm: string }[] | null>(await fetchStockSearch(keyword), '종목 검색');
@@ -34,21 +68,10 @@ const search = async (market: ComparisonMarket, keyword: string): Promise<Compar
         );
         return (found ?? []).map(item => ({market, code: item.stkCd, name: item.stkNm, exchange: item.stexTp}));
     }
-    if (market === 'INDEX') {
-        // 지수는 수가 적어 전체 목록에서 고른다. 검색어가 있으면 이름·코드로 거른다.
-        const found = requireOk<IndexListRes | null>(await fetchIndexList({skipGlobalError: true}), '지수 목록 조회');
-        return (found?.indexList ?? [])
-            .filter(item => !keyword || item.indsNm.includes(keyword) || item.indsCd.includes(keyword))
-            .map(item => ({market, code: item.indsCd, name: item.indsNm}));
-    }
-    if (market === 'COMMODITY') {
-        // 원자재도 수가 적어 전체 목록에서 고른다.
-        const found = requireOk<CommodityListRes | null>(
-            await fetchCommodityList({skipGlobalError: true}), '원자재 목록 조회',
-        );
-        return (found?.commodityList ?? [])
-            .filter(item => !keyword || item.stkNm.includes(keyword) || item.stkCd.includes(keyword))
-            .map(item => ({market, code: item.stkCd, name: item.stkNm}));
+    if (market === 'INDEX' || market === 'COMMODITY') {
+        // 지수·원자재는 수가 적어 전체 목록에서 고른다. 검색어가 있으면 이름·코드로 거른다.
+        return (await cachedList(market))
+            .filter(target => !keyword || target.name.includes(keyword) || target.code.includes(keyword));
     }
     const found = requireOk<{ market: string, koreanName: string }[] | null>(await fetchCryptoSearch(keyword), '코인 검색');
     return (found ?? []).map(item => ({market, code: item.market, name: item.koreanName}));
