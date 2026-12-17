@@ -81,8 +81,10 @@ export interface HoldingGradeItem {
     frgnrSameDirK: number | null;     // 외국인 동조 K (하드스톱)
     priorTrendRatio: number | null;   // B′ 추세 명확성 (STRONG)
     foreignerAligned: boolean | null; // 옵션B 외국인 동조
-    evaluationReason: string | null;  // HARD_SELL / BLOCK_FREEZE / BLOCK_PARTIAL / MODULE_HALF / CONFLICT (복수면 '|'), 없으면 null
+    evaluationReason: string | null;  // HARD_SELL / BLOCK_FREEZE / BLOCK_PARTIAL / MODULE_HALF / HIGH52W_BLOCK / CONFLICT (복수면 '|'), 없으면 null
     targetWeightRatio: number | null; // 부분비중 0.10, 그 외 null(기본)
+    high52wBlockedType: string | null; // 52주 차단으로 중립 동결되기 전 등급, 차단 안 됐으면 null
+    distFromHigh52w: number | null;    // 평가일 52주 고점 대비 하락률(%)
     // ─── 상세(팝업)용 — 모듈 보정 전 백본 + 백본사유 + 6개 후행 모듈 트리거 ───
     preAdjustmentType: string | null; // 모듈 보정 전 백본 등급 (HOLD→BUY 격상 추적)
     backboneReason: string | null;    // 백본 분류 사유 한 줄 (수급 근거)

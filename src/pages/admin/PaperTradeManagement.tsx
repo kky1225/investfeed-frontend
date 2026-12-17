@@ -430,7 +430,13 @@ const gradeKr = (g: string | null | undefined) => (g ? GRADE_KR[g] ?? g : '-');
 const TIER_KR: Record<string, string> = {
     HARD_SELL: '하드스톱(즉시전량)', BLOCK_FREEZE: '외인강반대(동결)',
     BLOCK_PARTIAL: '외인중간반대(부분비중)', MODULE_HALF: '모듈승급(반비중)', CONFLICT: '양방향 충돌',
+    HIGH52W_BLOCK: '52주 −20% 차단(동결)',
 };
+
+/** 52주 차단 전 등급(모듈 보정까지 끝난 등급). 차단이 없으면 최종 등급과 같다 */
+const preBlockGrade = (row: HoldingGradeItem) => row.high52wBlockedType ?? row.type;
+
+const fmtDistHigh = (v: number | null) => (v != null ? `${v.toFixed(2)}%` : '-');
 
 const GATE_FORCE_TIERS = ['HARD_SELL', 'BLOCK_FREEZE'];
 const GATE_CLAMP_TIERS = ['BLOCK_PARTIAL'];
@@ -438,7 +444,7 @@ const GATE_CLAMP_TIERS = ['BLOCK_PARTIAL'];
 type GradeChangeSource = 'NONE' | 'GATE' | 'GATE_CLAMP' | 'MODULE';
 
 function gradeChangeSource(row: HoldingGradeItem): GradeChangeSource {
-    if (row.preAdjustmentType == null || row.preAdjustmentType === row.type) return 'NONE';
+    if (row.preAdjustmentType == null || row.preAdjustmentType === preBlockGrade(row)) return 'NONE';
     const tiers = (row.evaluationReason ?? '').split('|').filter(Boolean);
     if (tiers.some((t) => GATE_FORCE_TIERS.includes(t))) return 'GATE';
     if (tiers.some((t) => GATE_CLAMP_TIERS.includes(t))) return 'GATE_CLAMP';
@@ -463,7 +469,7 @@ function buildEvalReason(row: HoldingGradeItem): string {
         demoted.length > 0 ? `격하 ${demoted.join('·')}` : null,
     ].filter(Boolean).join(' / ');
     const source = gradeChangeSource(row);
-    const shift = `${gradeKr(row.preAdjustmentType)}에서 ${gradeKr(row.type)}로`;
+    const shift = `${gradeKr(row.preAdjustmentType)}에서 ${gradeKr(preBlockGrade(row))}로`;
     if (source === 'GATE') {
         parts.push(`[게이트] ${shift} 강제`);
         if (votes) parts.push(`[모듈] ${votes} (게이트 우선 → 미적용)`);
@@ -473,6 +479,9 @@ function buildEvalReason(row: HoldingGradeItem): string {
         parts.push(`[모듈] ${votes || '보정'} → ${shift} 조정`);
     } else if (votes) {
         parts.push(`[모듈] ${votes} (문턱 미달 → 등급 유지)`);
+    }
+    if (row.high52wBlockedType) {
+        parts.push(`[52주 차단] 고점 대비 ${fmtDistHigh(row.distFromHigh52w)} → ${gradeKr(row.high52wBlockedType)}에서 중립으로 동결`);
     }
 
     const tiers = (row.evaluationReason ?? '').split('|').filter(Boolean).map(t => TIER_KR[t] ?? t);
@@ -710,6 +719,7 @@ function HoldingGradeDetailDialog({item, onClose}: {item: HoldingGradeItem | nul
     const reasonKR: Record<string, string> = {
         HARD_SELL: '하드스톱(즉시전량)', BLOCK_FREEZE: '외인강반대(동결)',
         BLOCK_PARTIAL: '외인중간반대(부분)', MODULE_HALF: '모듈승급(반비중)', CONFLICT: '양방향 충돌',
+        HIGH52W_BLOCK: '52주 −20% 차단(동결)',
     };
     const reasonLabel = item.evaluationReason
         ? item.evaluationReason.split('|').map((t) => reasonKR[t] ?? t).join(' · ')
@@ -745,9 +755,20 @@ function HoldingGradeDetailDialog({item, onClose}: {item: HoldingGradeItem | nul
                     </Box>
                     <Typography variant="h6" color="text.disabled">→</Typography>
                     <Box sx={{textAlign: 'center'}}>
-                        <Typography variant="caption" color="text.secondary" display="block">최종(보정 후)</Typography>
-                        {renderGradeChip(item.type)}
+                        <Typography variant="caption" color="text.secondary" display="block">
+                            {item.high52wBlockedType ? '보정 후' : '최종(보정 후)'}
+                        </Typography>
+                        {renderGradeChip(preBlockGrade(item))}
                     </Box>
+                    {item.high52wBlockedType && (
+                        <>
+                            <Typography variant="h6" color="text.disabled">→</Typography>
+                            <Box sx={{textAlign: 'center'}}>
+                                <Typography variant="caption" color="text.secondary" display="block">최종(52주 차단)</Typography>
+                                {renderGradeChip(item.type)}
+                            </Box>
+                        </>
+                    )}
                     {changeSource !== 'NONE' && (
                         <Chip size="small" color="warning" variant="outlined" label={changeLabel[changeSource]}/>
                     )}
@@ -789,6 +810,7 @@ function HoldingGradeDetailDialog({item, onClose}: {item: HoldingGradeItem | nul
                     <GField label="평가 사유(티어)" value={reasonLabel}/>
                     <GField label="목표비중"
                             value={fmtTargetWeight(item.targetWeightRatio, item.type)}/>
+                    <GField label="52주 고점 대비 (차단 < −20%)" value={fmtDistHigh(item.distFromHigh52w)}/>
                 </Box>
             </DialogContent>
         </Dialog>
