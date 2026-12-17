@@ -15,8 +15,9 @@ const MINUTE_MS = 60_000;
 // 분봉에서 지난 며칠 내내 캔들이 없던 시간이 이보다 길면 장이 쉬는 시간으로 보고 미래 칸을 두지 않는다 (분).
 // 국내 마감 동시호가(15:20~15:30)는 넘고, 거래가 드문 종목에서 몇 분씩 빠진 칸은 채우는 길이
 const MIN_BREAK_MINUTES = 5;
-// 미래 구간에서 한 칸씩 시각을 구하는 칸 수의 상한. 이보다 먼 칸은 마지막 몇 칸의 평균 간격으로 늘려 계산한다
-// (분봉에서 몇 달 뒤 날짜를 볼 때 등). 캔들이 바뀔 때마다 다시 구하므로 크게 잡지 않는다
+// 미래 구간에서 한 칸씩 시각을 구하는 칸 수의 상한. 캔들이 바뀔 때마다 다시 구하므로 크게 잡지 않는다.
+// 이보다 먼 칸은 분봉이면 하루 시각표로 하루씩 건너뛰어 정확히 구하고(분봉에서 몇 달 뒤 날짜를 볼 때 등),
+// 그 밖의 주기(일봉 기준 약 20년 너머)는 마지막 몇 칸의 평균 간격으로 늘려 계산한다
 const MAX_FUTURE_STEPS = 5_000;
 const AVERAGE_SPAN_STEPS = 1_000;   // 상한 너머를 늘릴 때 평균 간격을 잴 칸 수 (장이 쉬는 시간이 고르게 섞이도록 넉넉히)
 
@@ -52,6 +53,19 @@ const nextTradingDay = (date: Date, weekendOpen: boolean): Date => {
 /** 한 칸의 시각에서 다음 칸의 시각을 구하는 함수 */
 type Step = (date: Date) => Date;
 
+/** 분봉의 하루 칸 시각표. 날마다 같은 칸이 되풀이되므로 상한 너머도 하루씩 건너뛰어 정확히 구한다 */
+interface DayPlan {
+    slots: number[],        // 하루 중 칸이 시작하는 시각 (몇 분째), 오름차순
+    weekendOpen: boolean,
+}
+
+interface Schedule {
+    step: Step,
+    plan: DayPlan | null,   // 분봉만. 나머지는 상한 너머를 평균 간격으로 늘린다
+}
+
+const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
 /**
  * candles 로 미래 구간의 칸과 시각 사이 변환을 만든다. 구한 시각은 모아 두고 다시 쓴다.
  * 캔들의 시각 구성(개수·마지막 시각·주기)이 바뀌면 다시 만든다
@@ -60,7 +74,7 @@ export const createFutureTimeline = (
     candles: Candle[], timeUnit: TimeUnit, interval: CandleInterval | null,
 ): FutureTimeline => {
     if (candles.length < 2) return {timeAt: () => null, stepsAt: () => null};
-    const step = stepOf(candles, timeUnit, interval?.unit === 'minute' ? interval.count : null);
+    const {step, plan} = stepOf(candles, timeUnit, interval?.unit === 'minute' ? interval.count : null);
     const times: number[] = [];     // times[n] = 마지막 캔들에서 n+1 칸 뒤의 시각
     const lastTime = candles[candles.length - 1].time;
     let date = new Date(lastTime);
@@ -76,10 +90,25 @@ export const createFutureTimeline = (
         const from = times[MAX_FUTURE_STEPS - 1 - AVERAGE_SPAN_STEPS];
         return (times[MAX_FUTURE_STEPS - 1] - from) / AVERAGE_SPAN_STEPS;
     };
+    // 분봉의 상한 너머: 상한 칸이 하루 시각표의 몇 번째 칸인지(한 번 구해 두고 다시 쓴다). 시각표 밖이면 평균 간격으로 늘린다.
+    // 서머타임이 있는 시간대에서 없는 시각(봄 02시대)이 끼면 그날의 칸 수가 하루 시각표와 달라 상한 너머가 몇 칸 어긋날 수 있다
+    let far: { day: Date, slot: number } | null | undefined;
+    const farFrom = () => {
+        if (far !== undefined) return far;
+        if (!plan) return far = null;
+        extendTo(MAX_FUTURE_STEPS);
+        const last = new Date(times[MAX_FUTURE_STEPS - 1]);
+        const slot = plan.slots.indexOf(minuteOfDay(last));
+        return far = slot < 0 ? null : {day: startOfDay(last), slot};
+    };
     return {
         timeAt: steps => {
             if (steps < 1) return null;
-            if (steps > MAX_FUTURE_STEPS) return Math.round(times[MAX_FUTURE_STEPS - 1] + (steps - MAX_FUTURE_STEPS) * averageGap());
+            if (steps > MAX_FUTURE_STEPS) {
+                const from = farFrom();
+                if (plan && from) return farTimeAt(plan, from.day, from.slot + steps - MAX_FUTURE_STEPS);
+                return Math.round(times[MAX_FUTURE_STEPS - 1] + (steps - MAX_FUTURE_STEPS) * averageGap());
+            }
             extendTo(steps);
             return times[steps - 1];
         },
@@ -89,6 +118,8 @@ export const createFutureTimeline = (
                 extendTo(times.length + 1);
             }
             if (times.length === MAX_FUTURE_STEPS && time >= times[MAX_FUTURE_STEPS - 1]) {
+                const from = farFrom();
+                if (plan && from) return MAX_FUTURE_STEPS + farStepsAt(plan, from.day, from.slot, time);
                 return MAX_FUTURE_STEPS + Math.floor((time - times[MAX_FUTURE_STEPS - 1]) / averageGap() + 1e-9);
             }
             // 시작 시각이 time 이하인 칸의 수
@@ -109,20 +140,74 @@ export const createFutureTimeline = (
     };
 };
 
-const stepOf = (candles: Candle[], timeUnit: TimeUnit, minutes: number | null): Step => {
+/** 거래일 day 에서 count 거래일 뒤의 0시. 한 주(7일)에는 거래일이 늘 같은 수라 주 단위로 먼저 건너뛴다 */
+const addTradingDays = (day: Date, count: number, weekendOpen: boolean): Date => {
+    const perWeek = weekendOpen ? 7 : 5;
+    const weeks = Math.floor(count / perWeek);
+    let result = new Date(day.getFullYear(), day.getMonth(), day.getDate() + weeks * 7);
+    for (let rest = count - weeks * perWeek; rest > 0; rest--) result = nextTradingDay(result, weekendOpen);
+    return result;
+};
+
+/** 거래일 day 뒤로 target 날(0시)까지 거래일이 몇 날인지와, target 이하의 마지막 거래일 */
+const tradingDaysUntil = (day: Date, target: Date, weekendOpen: boolean): { count: number, last: Date } => {
+    const perWeek = weekendOpen ? 7 : 5;
+    const weeks = Math.max(0, Math.floor(Math.round((target.getTime() - day.getTime()) / (DAY_MINUTES * MINUTE_MS)) / 7) - 1);
+    let last = new Date(day.getFullYear(), day.getMonth(), day.getDate() + weeks * 7);
+    let count = weeks * perWeek;
+    for (let next = nextTradingDay(last, weekendOpen); next.getTime() <= target.getTime(); next = nextTradingDay(next, weekendOpen)) {
+        last = next;
+        count++;
+    }
+    return {count, last};
+};
+
+/** 분봉 상한 너머의 칸 시각: day 의 시각표 첫 칸에서 position 칸 뒤 */
+const farTimeAt = (plan: DayPlan, day: Date, position: number): number => {
+    const size = plan.slots.length;
+    const date = addTradingDays(day, Math.floor(position / size), plan.weekendOpen);
+    const slot = plan.slots[position % size];
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate(), Math.floor(slot / 60), slot % 60).getTime();
+};
+
+/**
+ * 분봉 상한 너머에서 time 이 day 의 slot 번째 칸(상한 칸)보다 몇 칸 뒤인지. stepsAt 과 같은 규칙으로,
+ * 그 시각을 담은 칸이고 장 시작 전 시각은 그날 첫 칸, 거래일이 아닌 날은 그 전 거래일의 마지막 칸이다
+ */
+const farStepsAt = (plan: DayPlan, day: Date, slot: number, time: number): number => {
+    const size = plan.slots.length;
+    const target = new Date(time);
+    const {count, last} = tradingDaysUntil(day, startOfDay(target), plan.weekendOpen);
+    const minute = minuteOfDay(target);
+    let slotsUpTo = size;
+    if (last.getTime() === startOfDay(target).getTime()) {
+        // 시작 시각이 minute 이하인 칸의 수 (이진 탐색)
+        let low = 0;
+        let high = size;
+        while (low < high) {
+            const middle = (low + high) >> 1;
+            if (plan.slots[middle] <= minute) low = middle + 1;
+            else high = middle;
+        }
+        slotsUpTo = low;
+    }
+    return count * size + Math.max(slotsUpTo, 1) - 1 - slot;
+};
+
+const stepOf = (candles: Candle[], timeUnit: TimeUnit, minutes: number | null): Schedule => {
     const recent = candles.slice(-SAMPLE_SIZE);
     switch (timeUnit) {
         case 'year':
-            return date => new Date(date.getFullYear() + 1, 0, 1);
+            return {step: date => new Date(date.getFullYear() + 1, 0, 1), plan: null};
         case 'month':
-            return date => new Date(date.getFullYear(), date.getMonth() + 1, 1);
+            return {step: date => new Date(date.getFullYear(), date.getMonth() + 1, 1), plan: null};
         case 'day': {
             if (medianGap(recent) > MULTI_DAY_GAP_MS) {
                 // 주봉: 한 주씩
-                return date => new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7);
+                return {step: date => new Date(date.getFullYear(), date.getMonth(), date.getDate() + 7), plan: null};
             }
             const weekendOpen = recent.some(candle => isWeekend(new Date(candle.time)));
-            return date => nextTradingDay(date, weekendOpen);
+            return {step: date => nextTradingDay(date, weekendOpen), plan: null};
         }
         case 'minute':
             return minuteStep(candles.slice(-MINUTE_SAMPLE_SIZE), minutes);
@@ -134,7 +219,7 @@ const stepOf = (candles: Candle[], timeUnit: TimeUnit, minutes: number | null): 
  * 장 마지막 칸 뒤면 다음 거래일의 첫 칸으로 넘어간다.
  * minutes: 분봉 단위. null 이면 캔들 간격의 중간값으로 어림한다.
  */
-const minuteStep = (recent: Candle[], minutes: number | null): Step => {
+const minuteStep = (recent: Candle[], minutes: number | null): Schedule => {
     const step = minutes ?? Math.max(1, Math.round(medianGap(recent) / MINUTE_MS));
     const last = new Date(recent[recent.length - 1].time);
 
@@ -165,11 +250,17 @@ const minuteStep = (recent: Candle[], minutes: number | null): Step => {
     // 하루치뿐이면 마지막 캔들이 장 끝인지 알 수 없어(장중일 수 있음) 시각표 없이 캔들 간격씩 나아가고,
     // 날짜가 바뀔 때만 다음 날 장 시작으로 넘어간다.
     if (singleDay) {
-        return date => {
-            const next = new Date(date.getTime() + step * MINUTE_MS);
-            if (dayKey(next) === dayKey(date)) return next;
-            const day = nextTradingDay(date, weekendOpen);
-            return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(open / 60), open % 60);
+        // 다음 날부터는 장 시작에서 캔들 간격씩 자정 전까지가 하루의 칸이다
+        const daySlots: number[] = [];
+        for (let slot = open; slot < DAY_MINUTES; slot += step) daySlots.push(slot);
+        return {
+            step: date => {
+                const next = new Date(date.getTime() + step * MINUTE_MS);
+                if (dayKey(next) === dayKey(date)) return next;
+                const day = nextTradingDay(date, weekendOpen);
+                return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(open / 60), open % 60);
+            },
+            plan: {slots: daySlots, weekendOpen},
         };
     }
 
@@ -192,7 +283,7 @@ const minuteStep = (recent: Candle[], minutes: number | null): Step => {
         for (let fill = close + step; fill < DAY_MINUTES; fill += step) slots.push(fill);
     }
 
-    return date => {
+    const nextSlot: Step = date => {
         // 같은 날 시각표에서 다음 칸, 없으면 다음 거래일의 첫 칸
         // 칸 시각보다 늦은 첫 칸을 이진 탐색으로 찾는다 (하루 칸이 많은 1분봉 코인에서 먼 미래까지 구할 때)
         const minute = minuteOfDay(date);
@@ -210,4 +301,5 @@ const minuteStep = (recent: Candle[], minutes: number | null): Step => {
         const day = nextTradingDay(date, weekendOpen);
         return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(slots[0] / 60), slots[0] % 60);
     };
+    return {step: nextSlot, plan: {slots, weekendOpen}};
 };
