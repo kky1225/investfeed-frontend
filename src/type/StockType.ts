@@ -35,7 +35,7 @@ export interface StockCandleReq {
 export interface StockInvestorFlow {
     dt: string,             // yyyyMMdd
     frgnrInvsrAmt: number,  // 외국인
-    penfndEtcAmt: number,   // 연기금등
+    orgnAmt: number,        // 기관계
 }
 
 /** 차트 수급 지표의 일별 순매수 금액 한 페이지. 최신→과거 순 */

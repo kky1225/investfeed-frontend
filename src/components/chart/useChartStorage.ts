@@ -27,6 +27,29 @@ const LEGACY_TOOLBAR_KEY = 'drawingToolbar';    // 예전 브라우저 저장분
 
 const reportSaveError = (error: unknown) => console.error(error);
 
+// 이름이 바뀐 지표(예전 이름 → 새 이름). 연기금 순매수 지표를 기관 순매수로 바꿨다(2026-12-17).
+// 예전 이름으로 저장된 켜짐·영역 높이·영역 순서는 새 지표가 이어받는다. 서버에는 다음에 설정을 저장할 때 새 이름으로 남는다
+const RENAMED_INDICATORS: Record<string, string> = {pensionFlow: 'institutionFlow'};
+
+/** 서버에서 받은 설정의 예전 지표 이름을 새 이름으로 바꾼다. 바꿀 것이 없으면 받은 객체를 그대로 돌려준다 */
+const migrateSetting = (setting: ChartSetting): ChartSetting => {
+    const indicators = setting.indicators ?? {};
+    const renamed = (name: string) => RENAMED_INDICATORS[name] ?? name;
+    const touched = Object.keys(indicators).some(name => name in RENAMED_INDICATORS)
+        || (setting.paneOrder ?? []).some(name => name in RENAMED_INDICATORS);
+    if (!touched) return setting;
+    return {
+        ...setting,
+        // 새 이름으로 저장된 것이 이미 있으면 그쪽을 쓰고 예전 것은 버린다
+        indicators: Object.fromEntries(Object.entries(indicators).filter(([name]) => (
+            !(name in RENAMED_INDICATORS) || !(renamed(name) in indicators)
+        )).map(([name, value]) => [renamed(name), value])),
+        paneOrder: setting.paneOrder
+            ?.map(renamed)
+            .filter((name, order, names) => names.indexOf(name) === order),
+    };
+};
+
 /**
  * 저장을 보내는 방식. quiet 는 실패해도 오류 창을 띄우지 않는다.
  * closing 은 탭이 가려지는 순간에 보내는 것으로, 페이지가 닫히거나 새로고침되어도 요청이 끊기지 않게 한다.
@@ -108,7 +131,7 @@ const syncFromServer = <T, >(queryClient: QueryClient, key: QueryKey, fetchLates
 const settingQueryOptions = queryOptions<ChartSetting>({
     queryKey: SETTINGS_KEY,
     queryFn: async ({signal}) => {
-        const setting = requireOk(await fetchChartSetting({signal, skipGlobalError: true}), DEFAULT_SETTING);
+        const setting = migrateSetting(requireOk(await fetchChartSetting({signal, skipGlobalError: true}), DEFAULT_SETTING));
         acknowledge(SETTINGS_KEY, setting);
         return setting;
     },
@@ -368,10 +391,10 @@ export const useChartStorage = (assetType: AssetType | undefined, assetCode: str
                     {drawings: []},
                 ).drawings);
             }
-            syncFromServer(queryClient, SETTINGS_KEY, async () => requireOk(
+            syncFromServer(queryClient, SETTINGS_KEY, async () => migrateSetting(requireOk(
                 await fetchChartSetting({skipGlobalError: true}),
                 DEFAULT_SETTING,
-            ));
+            )));
         };
         const scheduleSync = () => {
             if (document.visibilityState !== 'visible') return;

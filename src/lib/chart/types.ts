@@ -163,13 +163,13 @@ export type IndicatorType =
     | 'bollinger' | 'ichimoku' | 'ema' | 'vwap'     // 가격 영역
     | 'volumeAverage'                               // 거래량 영역
     | 'rsi' | 'macd' | 'stochastic' | 'obv' | 'atr' // 별도 영역
-    | 'foreignFlow' | 'pensionFlow';                // 별도 영역. 캔들 말고 setInvestorFlows 로 받은 수급으로 그린다
+    | 'foreignFlow' | 'institutionFlow';            // 별도 영역. 캔들 말고 setInvestorFlows 로 받은 수급으로 그린다
 
 /** 하루의 순매수 금액(원). 순매도면 음수 */
 export interface InvestorFlow {
     time: number,       // 그날 0시 (epoch ms, 기기 현지 시각). 일봉 캔들의 time 과 같은 기준
-    foreign: number,    // 외국인
-    pension: number,    // 연기금
+    foreign: number,        // 외국인
+    institution: number,    // 기관계
 }
 
 /** 수급 지표가 쓰는 일별 순매수 금액 */

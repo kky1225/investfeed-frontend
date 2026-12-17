@@ -607,7 +607,7 @@ export class CandleChartEngine {
         this.scheduleDraw();
     }
 
-    /** 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 받지 않았거나 지우려면 null */
+    /** 수급 지표(외국인·기관 순매수)가 쓰는 일별 순매수 금액. 받지 않았거나 지우려면 null */
     setInvestorFlows(flows: InvestorFlows | null) {
         this.investorFlows = flows;
         this.seriesStale = true;

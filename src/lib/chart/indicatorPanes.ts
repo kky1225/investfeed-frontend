@@ -552,7 +552,7 @@ const formatFlow = (value: number): string =>
 const FLOW_NOTICE_ALPHA = 0.6;
 
 /**
- * 수급 지표(외국인·연기금 순매수 금액). 0 을 기준으로 순매수는 위로 상승색, 순매도는 아래로 하락색 막대를 그린다.
+ * 수급 지표(외국인·기관 순매수 금액). 0 을 기준으로 순매수는 위로 상승색, 순매도는 아래로 하락색 막대를 그린다.
  * 일봉은 그날 값, 주봉·월봉·연봉은 그 기간의 합이다. 분봉에서는 영역만 두고 그리지 않으며,
  * 범례에는 이름만, 영역 가운데에 흐린 글자로 일봉 이상에서 표시된다고 적는다.
  */
@@ -645,7 +645,7 @@ export const INDICATORS: Record<IndicatorType, IndicatorDefinition> = {
     obv: obvDefinition,
     atr: atrDefinition,
     foreignFlow: flowDefinition('외국인 순매수', flow => flow.foreign),
-    pensionFlow: flowDefinition('연기금 순매수', flow => flow.pension),
+    institutionFlow: flowDefinition('기관 순매수', flow => flow.institution),
 };
 
 /** 저장된 설정값을 쓸 수 있는 값으로 맞춘다: 빠졌거나 숫자가 아니면 기본값, 범위를 벗어나면 끝값, 정수 항목은 반올림 */

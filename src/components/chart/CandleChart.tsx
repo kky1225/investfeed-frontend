@@ -86,7 +86,7 @@ export interface CandleChartProps {
     // 주면 설정 창에 "추천 등급 표시" 스위치가 생긴다(추천 권한이 있는 회원이면 어느 차트에서든 준다).
     // 켜고 끈 것은 차트 설정에 저장하고, 조회는 화면이 useChartGradesSetting 으로 따라간다. notice: 스위치 아래에 적을 알림
     grades?: { notice?: string },
-    // 수급 지표(외국인·연기금 순매수)가 쓰는 일별 순매수 금액. 수급 지표를 그리는 차트(국내 종목)만 준다
+    // 수급 지표(외국인·기관 순매수)가 쓰는 일별 순매수 금액. 수급 지표를 그리는 차트(국내 종목)만 준다
     investorFlows?: InvestorFlows | null,
     indicatorNotices?: Partial<Record<IndicatorType, string>>,  // 지표 스위치 아래에 적을 알림 (수급 조회 실패 등)
     // 화면 왼쪽 끝이 받아 둔 캔들의 처음에 가까워지면 부른다. 가까운 동안 여러 번 부르므로

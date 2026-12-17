@@ -26,7 +26,7 @@ const olderKey = (code: string) => ['investorFlowsOlder', code];
 const loadingKeys = new Set<string>();
 
 /**
- * 국내 종목 차트의 수급 지표(외국인·연기금 순매수)에 쓸 일별 순매수 금액.
+ * 국내 종목 차트의 수급 지표(외국인·기관 순매수)에 쓸 일별 순매수 금액.
  * - 최근 페이지(오늘부터)는 1분마다 다시 받아 장중 오늘 값을 갱신한다(수급 표와 같은 잠정치).
  * - 그 이전은 since(차트가 받아 둔 첫 캔들이 든 기간의 시작)까지 한 페이지씩 이어 받는다.
  *   과거 캔들을 더 받아 since 가 앞당겨지면 그만큼 더 받고, 서버가 더 줄 과거가 없다고 하면 멈춘다.
@@ -63,7 +63,7 @@ export const useInvestorFlows = (
         const byDate = new Map<string, StockInvestorFlow>();
         [...(older?.flows ?? []), ...latestPage.flows].forEach(flow => byDate.set(flow.dt, flow));
         return [...byDate.values()]
-            .map(flow => ({time: parseChartTime(flow.dt), foreign: flow.frgnrInvsrAmt, pension: flow.penfndEtcAmt}))
+            .map(flow => ({time: parseChartTime(flow.dt), foreign: flow.frgnrInvsrAmt, institution: flow.orgnAmt}))
             .filter(day => Number.isFinite(day.time))
             .sort((a, b) => a.time - b.time);
     }, [latestPage, older?.flows]);

@@ -57,7 +57,7 @@ const TRADE_PRICE_FORMATS: Record<StockTradeMarket, (price: number) => string> =
 };
 
 // 수급 지표는 국내 종목만 조회할 수 있다. 다른 자산의 차트도 설정 창에는 두지만(목록이 어느 차트에서든 같게) 그리지 않는다
-const FLOW_INDICATORS: IndicatorType[] = ['foreignFlow', 'pensionFlow'];
+const FLOW_INDICATORS: IndicatorType[] = ['foreignFlow', 'institutionFlow'];
 // 종목 비교의 종류별 조회 권한. 권한이 없는 종류는 버튼은 두고 목록을 비운다(조회하면 권한 없음 창이 떠 화면을 벗어난다)
 const COMPARISON_PERMISSIONS: Record<ComparisonMarket, string> = {
     STOCK: 'STOCK_DETAIL',
@@ -303,24 +303,24 @@ const AssetChart = ({
     const tradesNotice = myTrades.failedBrokers.length > 0
         ? `${myTrades.failedBrokers.join(', ')} 조회에 실패해 그 증권사의 매매가 빠져 있습니다.`
         : undefined;
-    // 수급 지표(외국인·연기금 순매수). 국내 종목에만 있고, 둘 중 하나라도 켜 둔 동안 일봉 이상에서만 조회한다.
+    // 수급 지표(외국인·기관 순매수). 국내 종목에만 있고, 둘 중 하나라도 켜 둔 동안 일봉 이상에서만 조회한다.
     // 분봉에서는 조회하지 않아 영역만 남고, 영역 가운데에 일봉 이상에서 표시된다고 적는다. 다른 자산의 설정 창에도 두 지표가 보이지만 inactiveIndicators 로 넘겨 그리지 않는다.
     const flowMarket = market === 'STOCK';
     const foreignFlowOn = useChartIndicatorOn('foreignFlow');
-    const pensionFlowOn = useChartIndicatorOn('pensionFlow');
+    const institutionFlowOn = useChartIndicatorOn('institutionFlow');
     const shownInterval = candleIntervalOf(shownType);
     const flowSince = fullCandles[0] && shownInterval.unit !== 'minute' ? bucketStart(fullCandles[0].time, shownInterval) : null;
     const {flows: investorFlows, failed: flowsFailed} = useInvestorFlows(
-        code, flowMarket && (foreignFlowOn || pensionFlowOn) && !isMinuteChart(shownType), flowSince,
+        code, flowMarket && (foreignFlowOn || institutionFlowOn) && !isMinuteChart(shownType), flowSince,
     );
     // 실패 안내는 켜 둔 지표에만 적는다. 받아 둔 값이 있으면 그 값은 그대로 그린다
     const flowNotice = !flowsFailed ? undefined
         : investorFlows && investorFlows.days.length > 0 ? FLOW_PARTIAL_NOTICE : FLOW_FAILED_NOTICE;
     const indicatorNotices = useMemo(
         () => (flowNotice
-            ? {foreignFlow: foreignFlowOn ? flowNotice : undefined, pensionFlow: pensionFlowOn ? flowNotice : undefined}
+            ? {foreignFlow: foreignFlowOn ? flowNotice : undefined, institutionFlow: institutionFlowOn ? flowNotice : undefined}
             : undefined),
-        [flowNotice, foreignFlowOn, pensionFlowOn],
+        [flowNotice, foreignFlowOn, institutionFlowOn],
     );
 
     // 추천 등급. 추천 권한이 있는 회원이면 어느 차트에서든 설정 창에 스위치가 있다(목록이 어느 차트에서든 같게).
