@@ -304,7 +304,7 @@ const AssetChart = ({
         ? `${myTrades.failedBrokers.join(', ')} 조회에 실패해 그 증권사의 매매가 빠져 있습니다.`
         : undefined;
     // 수급 지표(외국인·연기금 순매수). 국내 종목에만 있고, 둘 중 하나라도 켜 둔 동안 일봉 이상에서만 조회한다.
-    // 분봉에서는 조회하지 않아 영역만 남는다. 다른 자산의 설정 창에도 두 지표가 보이지만 inactiveIndicators 로 넘겨 그리지 않는다.
+    // 분봉에서는 조회하지 않아 영역만 남고, 영역 가운데에 일봉 이상에서 표시된다고 적는다. 다른 자산의 설정 창에도 두 지표가 보이지만 inactiveIndicators 로 넘겨 그리지 않는다.
     const flowMarket = market === 'STOCK';
     const foreignFlowOn = useChartIndicatorOn('foreignFlow');
     const pensionFlowOn = useChartIndicatorOn('pensionFlow');

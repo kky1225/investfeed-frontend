@@ -132,13 +132,14 @@ const drawCrosshairLines = (
     const labelHeight = painter.px(AXIS_TAG_HEIGHT);
     const labelPadding = painter.px(AXIS_TAG_PADDING);
 
-    if (pane && pointerY !== null && y !== null) {
-        const value = paneToValue(pane)(pointerY);
+    // 값 표기가 빈 문자열이면(값이 없는 영역) 라벨을 적지 않는다
+    const valueText = pane && pointerY !== null ? (pane.axisFormat ?? pane.format)(paneToValue(pane)(pointerY)) : '';
+    if (valueText && y !== null) {
         ctx.fillStyle = style.textColor;
         ctx.fillRect(plotRightPx, Math.round(y - labelHeight / 2), painter.px(layout.axisWidth), labelHeight);
         ctx.fillStyle = style.backgroundColor;
         ctx.textAlign = 'left';
-        ctx.fillText((pane.axisFormat ?? pane.format)(value), plotRightPx + painter.px(AXIS_LABEL_OFFSET), y);
+        ctx.fillText(valueText, plotRightPx + painter.px(AXIS_LABEL_OFFSET), y);
     }
 
     // 아래 축 라벨: 캔들 날짜. 그림 영역 밖으로 나가지 않게 밀어 넣는다.

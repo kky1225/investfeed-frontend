@@ -58,7 +58,7 @@ export interface PaneIndicator {
     draw: (context: PaneDrawContext) => { min: number, max: number },
     /** index 번째 캔들에서의 이름과 값 */
     legend: (index: number, style: ChartStyle) => LegendItem[],
-    /** 십자선이 이 영역의 값을 적을 때 쓰는 표기. 없으면 소수 둘째 자리까지 */
+    /** 십자선이 이 영역의 값을 적을 때 쓰는 표기. 없으면 소수 둘째 자리까지. 빈 문자열이면 값 라벨을 적지 않는다 */
     format?: (value: number) => string,
 }
 
@@ -548,9 +548,13 @@ const FLOW_TICKS = 2;
 const formatFlow = (value: number): string =>
     `${(value / FLOW_UNIT).toLocaleString('ko-KR', {minimumFractionDigits: 1, maximumFractionDigits: 1})}억`;
 
+// 분봉에서 수급 영역 가운데에 적는 안내의 흐림 정도. 값이 아니라 안내로 읽히게 한다
+const FLOW_NOTICE_ALPHA = 0.6;
+
 /**
  * 수급 지표(외국인·연기금 순매수 금액). 0 을 기준으로 순매수는 위로 상승색, 순매도는 아래로 하락색 막대를 그린다.
- * 일봉은 그날 값, 주봉·월봉·연봉은 그 기간의 합이다. 분봉에서는 영역만 두고 그리지 않는다.
+ * 일봉은 그날 값, 주봉·월봉·연봉은 그 기간의 합이다. 분봉에서는 영역만 두고 그리지 않으며,
+ * 범례에는 이름만, 영역 가운데에 흐린 글자로 일봉 이상에서 표시된다고 적는다.
  */
 const flowDefinition = (name: string, pick: (flow: InvestorFlow) => number): IndicatorDefinition => ({
     label: name,
@@ -562,11 +566,15 @@ const flowDefinition = (name: string, pick: (flow: InvestorFlow) => number): Ind
     // 막대는 상승색·하락색으로 뜻을 나타내므로 바꿀 수 없다.
     colors: [],
     create: (candles, _params, _looks, {interval, investorFlows}) => {
+        // 분봉에서는 그릴 값이 없으므로 영역은 그대로 두고 가운데에 이유를 적는다(주기를 바꿔도 영역 배치가 흔들리지 않게)
+        const minute = interval?.unit === 'minute';
+        const minuteNotice = `${name}는 일봉 이상에서 표시됩니다`;
         const days = (investorFlows?.days ?? []).map(flow => ({time: flow.time, value: pick(flow)}));
         const values = dailySums(candles, days, interval, investorFlows?.complete ?? false);
         return {
             placement: 'pane',
-            format: formatFlow,
+            // 분봉에서는 값이 없으므로 십자선 값 라벨도 적지 않는다
+            format: minute ? () => '' : formatFlow,
             draw: ({painter, range, style, plotWidth, top, bottom, scaleTop, scaleBottom, guide}) => {
                 // 보이는 구간의 값과 0 이 모두 들어가게 잡는다.
                 const ctx = painter.ctx;
@@ -575,7 +583,8 @@ const flowDefinition = (name: string, pick: (flow: InvestorFlow) => number): Ind
                 const min = Math.min(0, ...visible);
                 const max = Math.max(0, ...visible) || (min < 0 ? 0 : 1);
                 const toY = createLinearScale(min, max, scaleTop, scaleBottom);
-                guide(toY(0), '0');
+                // 분봉에서는 0 기준선과 축 라벨도 두지 않아 가운데 안내만 보이게 한다
+                if (!minute) guide(toY(0), '0');
                 if (visible.length > 0) {
                     niceTicks(min, max, FLOW_TICKS).values
                         .filter(value => value !== 0)
@@ -597,10 +606,19 @@ const flowDefinition = (name: string, pick: (flow: InvestorFlow) => number): Ind
                             Math.max(1, Math.abs(valueY - zeroY)),
                         );
                     }
+                    if (minute) {
+                        ctx.globalAlpha = FLOW_NOTICE_ALPHA;
+                        ctx.fillStyle = style.textColor;
+                        ctx.textAlign = 'center';
+                        ctx.fillText(minuteNotice, painter.px(plotWidth / 2), painter.px((scaleTop + scaleBottom) / 2));
+                        ctx.textAlign = 'left';
+                        ctx.globalAlpha = 1;
+                    }
                 });
                 return {min, max};
             },
             legend: (index, style) => {
+                if (minute) return [[name, style.textColor]];
                 const value = values[index];
                 return [
                     [name, style.textColor],
