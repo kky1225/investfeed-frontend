@@ -1188,7 +1188,7 @@ export default function Monitoring() {
                         />
                     )}
                     <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 3}}>
-                        같은 Logger 에서 같은 문장으로 남은 오류는 값(대상 이름·숫자·응답 내용)이 달라도 한 묶음으로 보입니다. 처음·마지막·횟수는 위 기간·키워드 조건에 맞는 건만 세고, 확인 상태는 조건과 관계없이 묶음 전체 기준입니다. 선택한 기간·키워드에 건이 없는 묶음은 목록에 나오지 않습니다.
+                        같은 Logger 에서 같은 문장으로 남은 오류는 값(대상 이름·숫자·응답 내용)이 달라도 한 묶음으로 보입니다. 외부 API 오류(키움 API 응답 오류 등)는 Logger 가 달라도 한 묶음이며, Logger 에는 가장 최근 건의 것이 보입니다. 처음·마지막·횟수는 위 기간·키워드 조건에 맞는 건만 세고, 확인 상태는 조건과 관계없이 묶음 전체 기준입니다. 선택한 기간·키워드에 건이 없는 묶음은 목록에 나오지 않습니다.
                     </Typography>
                     <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 0.5}}>
                         ERROR 레벨 로그는 DB에 90일 보관됩니다. 서버 장애 대비로 파일(<code>logs/investfeed-error.log</code>)에도 동일한 내용이 저장됩니다.
