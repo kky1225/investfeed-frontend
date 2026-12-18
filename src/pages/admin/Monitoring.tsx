@@ -76,6 +76,7 @@ import type {
     SchedulerFireStatus,
     RedisPrefixRes,
     ErrorLogRes,
+    ErrorLogGroupRes,
     SystemStatusRes,
     LogAckHistoryRes,
     UnacknowledgedCountRes,
@@ -141,8 +142,12 @@ export default function Monitoring() {
     const [logsSize, setLogsSize] = useState(20);
     const [configLogsPage, setConfigLogsPage] = useState(0);
     const [configLogsSize, setConfigLogsSize] = useState(20);
+    // 에러 로그: 묶음 목록 페이지 / 연 묶음과 그 개별 건 페이지
     const [errorLogsPage, setErrorLogsPage] = useState(0);
     const [errorLogsSize, setErrorLogsSize] = useState(50);
+    const [errorGroup, setErrorGroup] = useState<ErrorLogGroupRes | null>(null);
+    const [errorGroupLogsPage, setErrorGroupLogsPage] = useState(0);
+    const [errorGroupLogsSize, setErrorGroupLogsSize] = useState(50);
     // Dialog 상태
     const [errorAckTarget, setErrorAckTarget] = useState<ErrorLogRes | null>(null);
     const [errorAckNote, setErrorAckNote] = useState('');
@@ -176,7 +181,7 @@ export default function Monitoring() {
     const [errorToDate, setErrorToDate] = useState<Dayjs | null>(null);
     const [errorMessageInput, setErrorMessageInput] = useState<string>('');
     const [errorMessageKeyword, setErrorMessageKeyword] = useState<string>('');
-    const [bulkAckTarget, setBulkAckTarget] = useState<'scheduler' | 'error' | null>(null);
+    const [bulkAckTarget, setBulkAckTarget] = useState<'scheduler' | 'error' | 'errorGroup' | null>(null);
     const [bulkAckNote, setBulkAckNote] = useState('');
     const [bulkAckSaving, setBulkAckSaving] = useState(false);
 
@@ -229,14 +234,19 @@ export default function Monitoring() {
         ['monitoring', 'error', errorLogsPage, errorLogsSize, errorUnackOnly,
             errorFromDate ? errorFromDate.format('YYYY-MM-DD') : null,
             errorToDate ? errorToDate.format('YYYY-MM-DD') : null,
-            errorMessageKeyword],
+            errorMessageKeyword,
+            errorGroup?.loggerName ?? null, errorGroup?.fingerprint ?? null,
+            errorGroupLogsPage, errorGroupLogsSize],
         (config) => fetchErrorLogsOverview({
-            page: errorLogsPage,
-            size: errorLogsSize,
+            // 묶음을 열었으면 그 묶음의 개별 건, 아니면 묶음 목록
+            page: errorGroup ? errorGroupLogsPage : errorLogsPage,
+            size: errorGroup ? errorGroupLogsSize : errorLogsSize,
             acknowledged: errorUnackOnly ? false : null,
             fromDate: errorFromDate ? errorFromDate.format('YYYY-MM-DD') : null,
             toDate: errorToDate ? errorToDate.format('YYYY-MM-DD') : null,
             messageKeyword: errorMessageKeyword || null,
+            loggerName: errorGroup?.loggerName ?? null,
+            fingerprint: errorGroup?.fingerprint ?? null,
         }, config),
         {enabled: tab === 'error', placeholderData: keepPreviousData},
     );
@@ -283,8 +293,13 @@ export default function Monitoring() {
     const configLogs: SchedulerConfigLogRes[] = configQuery.data?.logs?.content ?? [];
     const configLogsTotal = useStableRowCount(configQuery.data?.logs?.totalElements);
     const redisPrefixes: RedisPrefixRes[] = redisQuery.data?.redis?.prefixes ?? [];
+    const errorGroups: ErrorLogGroupRes[] = errorQuery.data?.groups?.content ?? [];
+    const errorGroupsTotal = useStableRowCount(errorQuery.data?.groups?.totalElements);
     const errorLogs: ErrorLogRes[] = errorQuery.data?.logs?.content ?? [];
     const errorLogsTotal = useStableRowCount(errorQuery.data?.logs?.totalElements);
+    // 연 묶음의 건수·미확인 건수. 묶음을 막 열어 개별 건 응답이 아직 없으면 목록에서 본 값을 쓴다
+    const errorGroupTotal = errorQuery.data?.logs ? errorQuery.data.logs.totalElements : (errorGroup?.count ?? 0);
+    const errorGroupUnack = errorQuery.data?.groupUnacknowledgedCount ?? errorGroup?.unacknowledgedCount ?? 0;
     const apiCallStats: ApiCallStatsItemRes[] = apiCallQuery.data?.stats?.items ?? [];
     const systemStatus: SystemStatusRes | null = systemQuery.data?.system ?? null;
 
@@ -476,7 +491,7 @@ export default function Monitoring() {
         ackCancelMutation.mutate(ackTarget.id);
     };
 
-    const openBulkAck = async (target: 'scheduler' | 'error') => {
+    const openBulkAck = async (target: 'scheduler' | 'error' | 'errorGroup') => {
         try {
             reloadCurrentTab();
         } catch (e) {
@@ -496,6 +511,9 @@ export default function Monitoring() {
             const note = bulkAckNote.trim() || null;
             if (bulkAckTarget === 'scheduler') {
                 await bulkAcknowledgeSchedulerLogs({note});
+            } else if (bulkAckTarget === 'errorGroup') {
+                if (!errorGroup) return;
+                await bulkAcknowledgeErrorLogs({note, loggerName: errorGroup.loggerName, fingerprint: errorGroup.fingerprint});
             } else {
                 await bulkAcknowledgeErrorLogs({note});
             }
@@ -594,6 +612,49 @@ export default function Monitoring() {
             return <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%'}}>{icon}</Box>;
         }},
     ];
+    const errorGroupColumns: GridColDef[] = [
+        // 첫 줄: 묶음 이름(값을 지운 문장 틀), 둘째 줄: 최근 메시지 한 줄 (마우스를 올리면 전체)
+        {field: 'fingerprint', headerName: '묶음', flex: 2, minWidth: 300, renderCell: (p) => {
+            const row = p.row as ErrorLogGroupRes;
+            // 문장 틀이 비면(메시지가 줄바꿈·": "로 시작) 메시지 첫 줄을 대신 보인다
+            const title = row.fingerprint || row.message?.split('\n').find((line) => line.trim() !== '')?.trim() || '(메시지 없음)';
+            return (
+                <Box sx={{display: 'flex', flexDirection: 'column', justifyContent: 'center', height: '100%', minWidth: 0, width: '100%'}}>
+                    <Tooltip title={title} placement="bottom-start">
+                        <Typography variant="body2" noWrap sx={{fontWeight: row.unacknowledgedCount > 0 ? 700 : 400}}>
+                            {title}
+                        </Typography>
+                    </Tooltip>
+                    <Tooltip title={row.message ?? ''} placement="bottom-start">
+                        <Typography variant="caption" color="text.secondary" noWrap>{row.message ?? ''}</Typography>
+                    </Tooltip>
+                </Box>
+            );
+        }},
+        // 클래스 이름만 (마우스를 올리면 전체 경로)
+        {field: 'loggerName', headerName: 'Logger', flex: 1, minWidth: 180, renderCell: (p) => (
+            <Tooltip title={p.value as string} placement="bottom-start">
+                <span>{(p.value as string).split('.').pop()}</span>
+            </Tooltip>
+        )},
+        {field: 'schedulerName', headerName: '스케줄러', width: 180, valueFormatter: (v: string | null) => v ?? '-'},
+        {field: 'firstOccurredAt', headerName: '처음 발생', width: 160, valueFormatter: (v: string) => formatDateTime(v)},
+        {field: 'lastOccurredAt', headerName: '마지막 발생', width: 160, valueFormatter: (v: string) => formatDateTime(v)},
+        {field: 'count', headerName: '횟수', width: 90, type: 'number'},
+        // 미확인이 남으면 건수(보관 전체 기준), 없으면 ✓
+        {field: 'unacknowledgedCount', headerName: '미확인', width: 90, sortable: false, align: 'center', headerAlign: 'center', renderCell: (p) => {
+            const row = p.row as ErrorLogGroupRes;
+            const content = row.unacknowledgedCount > 0
+                ? <Chip label={row.unacknowledgedCount} size="small" color="error"/>
+                : <CheckCircleIcon sx={{color: 'success.main', fontSize: 20}}/>;
+            return <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'center', width: '100%', height: '100%'}}>{content}</Box>;
+        }},
+    ];
+    const errorGroupRows = errorGroups.map((g) => ({id: `${g.loggerName}\u0000${g.fingerprint}`, ...g}));
+    const openErrorGroup = (g: ErrorLogGroupRes) => {
+        setErrorGroup(g);
+        setErrorGroupLogsPage(0);
+    };
     const redisRows = redisPrefixes.map((p, i) => ({id: i, ...p}));
 
     const commitLogsKeyword = () => {
@@ -606,6 +667,7 @@ export default function Monitoring() {
         if (errorMessageInput !== errorMessageKeyword) {
             setErrorMessageKeyword(errorMessageInput);
             setErrorLogsPage(0);
+            setErrorGroupLogsPage(0);
         }
     };
 
@@ -650,11 +712,11 @@ export default function Monitoring() {
                         sx={{cursor: 'pointer'}}
                     />
                     <Chip
-                        label={`에러 ${unackCount.errorLogs}건`}
+                        label={`에러 ${unackCount.errorLogs}종`}
                         size="small"
                         color={unackCount.errorLogs > 0 ? 'error' : 'default'}
                         variant={unackCount.errorLogs > 0 ? 'filled' : 'outlined'}
-                        onClick={() => setTab('error')}
+                        onClick={() => { setTab('error'); setErrorGroup(null); }}
                         sx={{cursor: 'pointer'}}
                     />
                 </Stack>
@@ -1004,30 +1066,40 @@ export default function Monitoring() {
             {/* Tab 3: 에러 로그 */}
             {tab === 'error' && (
                 <Box>
-                    <Stack direction="row" sx={{alignItems: 'center', mb: 1}}>
-                        <Box sx={{flex: 1}}/>
-                        <Button
-                            size="small"
-                            variant="outlined"
-                            color="error"
-                            disabled={unackCount.errorLogs === 0}
-                            onClick={() => openBulkAck('error')}
-                        >
-                            일괄 확인
-                        </Button>
-                    </Stack>
+                    {errorGroup && (
+                        <Box sx={{mb: 1}}>
+                            <Stack direction="row" sx={{alignItems: 'center', gap: 1, mb: 0.5}}>
+                                <Button size="small" onClick={() => setErrorGroup(null)} sx={{flexShrink: 0}}>
+                                    ← 묶음 목록
+                                </Button>
+                                <Typography variant="body2" sx={{wordBreak: 'break-all'}}>{errorGroup.message ?? ''}</Typography>
+                            </Stack>
+                            <Stack direction="row" sx={{alignItems: 'center', gap: 1, flexWrap: 'wrap'}}>
+                                <Chip label={`${errorGroupTotal}건`} size="small" color="primary" variant="outlined"/>
+                                <Chip
+                                    label={`미확인 ${errorGroupUnack}건 (전체)`}
+                                    size="small"
+                                    color={errorGroupUnack > 0 ? 'error' : 'default'}
+                                    variant={errorGroupUnack > 0 ? 'filled' : 'outlined'}
+                                />
+                                <Typography variant="caption" color="text.secondary">
+                                    {errorGroup.loggerName}{errorGroup.schedulerName ? ` · ${errorGroup.schedulerName}` : ''}
+                                </Typography>
+                            </Stack>
+                        </Box>
+                    )}
                     <Stack direction="row" sx={{alignItems: 'center', mb: 1, gap: 1, flexWrap: 'wrap'}}>
                         <DatePicker
                             label="시작일"
                             value={errorFromDate}
-                            onChange={(v) => { setErrorFromDate(v); setErrorLogsPage(0); }}
+                            onChange={(v) => { setErrorFromDate(v); setErrorLogsPage(0); setErrorGroupLogsPage(0); }}
                             format="YYYY-MM-DD"
                             slotProps={{textField: {size: 'small', sx: {width: 180}}, field: {clearable: true}}}
                         />
                         <DatePicker
                             label="종료일"
                             value={errorToDate}
-                            onChange={(v) => { setErrorToDate(v); setErrorLogsPage(0); }}
+                            onChange={(v) => { setErrorToDate(v); setErrorLogsPage(0); setErrorGroupLogsPage(0); }}
                             format="YYYY-MM-DD"
                             slotProps={{textField: {size: 'small', sx: {width: 180}}, field: {clearable: true}}}
                         />
@@ -1042,32 +1114,83 @@ export default function Monitoring() {
                             inputProps={{maxLength: 200}}
                             sx={{minWidth: 200}}
                         />
-                        <FormControlLabel
-                            control={<Checkbox
+                        {!errorGroup && (
+                            <FormControlLabel
+                                control={<Checkbox
+                                    size="small"
+                                    checked={errorUnackOnly}
+                                    onChange={(e) => { setErrorUnackOnly(e.target.checked); setErrorLogsPage(0); }}
+                                />}
+                                label={<Typography variant="caption">미확인만 보기</Typography>}
+                                sx={{mr: 0}}
+                            />
+                        )}
+                        {/* 줄이 넘어가도 오른쪽 끝에 붙도록 ml: auto */}
+                        {errorGroup ? (
+                            <Button
                                 size="small"
-                                checked={errorUnackOnly}
-                                onChange={(e) => { setErrorUnackOnly(e.target.checked); setErrorLogsPage(0); }}
-                            />}
-                            label={<Typography variant="caption">미확인만 보기</Typography>}
-                            sx={{mr: 0}}
-                        />
+                                variant="outlined"
+                                color="error"
+                                disabled={errorGroupUnack === 0}
+                                onClick={() => openBulkAck('errorGroup')}
+                                sx={{ml: 'auto'}}
+                            >
+                                이 묶음 확인
+                            </Button>
+                        ) : (
+                            <Button
+                                size="small"
+                                variant="outlined"
+                                color="error"
+                                disabled={unackCount.errorLogs === 0}
+                                sx={{ml: 'auto'}}
+                                onClick={() => openBulkAck('error')}
+                            >
+                                일괄 확인
+                            </Button>
+                        )}
                     </Stack>
-                    <DataGrid
-                        rows={errorLogs}
-                        columns={errorColumns}
-                        loading={loading}
-                        paginationMode="server"
-                        rowCount={errorLogsTotal}
-                        paginationModel={{page: errorLogsPage, pageSize: errorLogsSize}}
-                        onPaginationModelChange={(m) => {setErrorLogsPage(m.page); setErrorLogsSize(m.pageSize);}}
-                        pageSizeOptions={[10, 20, 50, 100]}
-                        disableRowSelectionOnClick
-                        autoHeight
-                        onRowClick={(p) => openErrorAck(p.row as ErrorLogRes)}
-                        sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
-                        slotProps={{loadingOverlay: {variant: 'skeleton', noRowsVariant: 'skeleton'}}}
-                    />
+                    {errorGroup ? (
+                        <DataGrid
+                            rows={errorLogs}
+                            columns={errorColumns}
+                            // 응답 전 이전 데이터(다른 묶음·목록)가 보이거나 눌리지 않도록
+                            loading={loading || errorQuery.isPlaceholderData}
+                            paginationMode="server"
+                            rowCount={errorLogsTotal}
+                            paginationModel={{page: errorGroupLogsPage, pageSize: errorGroupLogsSize}}
+                            onPaginationModelChange={(m) => {setErrorGroupLogsPage(m.page); setErrorGroupLogsSize(m.pageSize);}}
+                            pageSizeOptions={[10, 20, 50, 100]}
+                            disableRowSelectionOnClick
+                            autoHeight
+                            onRowClick={(p) => openErrorAck(p.row as ErrorLogRes)}
+                            sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
+                            slotProps={{loadingOverlay: {variant: 'skeleton', noRowsVariant: 'skeleton'}}}
+                        />
+                    ) : (
+                        <DataGrid
+                            rows={errorGroupRows}
+                            columns={errorGroupColumns}
+                            // 서버가 마지막 발생 최신순으로 한 페이지씩 주므로, 페이지 안에서만 되는 열 정렬·필터는 끈다
+                            disableColumnSorting
+                            disableColumnFilter
+                            loading={loading || errorQuery.isPlaceholderData}
+                            paginationMode="server"
+                            rowCount={errorGroupsTotal}
+                            paginationModel={{page: errorLogsPage, pageSize: errorLogsSize}}
+                            onPaginationModelChange={(m) => {setErrorLogsPage(m.page); setErrorLogsSize(m.pageSize);}}
+                            pageSizeOptions={[10, 20, 50, 100]}
+                            disableRowSelectionOnClick
+                            autoHeight
+                            onRowClick={(p) => openErrorGroup(p.row as ErrorLogGroupRes)}
+                            sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
+                            slotProps={{loadingOverlay: {variant: 'skeleton', noRowsVariant: 'skeleton'}}}
+                        />
+                    )}
                     <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 3}}>
+                        같은 Logger 에서 같은 문장으로 남은 오류는 값(대상 이름·숫자·응답 내용)이 달라도 한 묶음으로 보입니다. 처음·마지막·횟수는 위 기간·키워드 조건에 맞는 건만 세고, 확인 상태는 조건과 관계없이 묶음 전체 기준입니다. 선택한 기간·키워드에 건이 없는 묶음은 목록에 나오지 않습니다.
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 0.5}}>
                         ERROR 레벨 로그는 DB에 90일 보관됩니다. 서버 장애 대비로 파일(<code>logs/investfeed-error.log</code>)에도 동일한 내용이 저장됩니다.
                     </Typography>
                 </Box>
@@ -1790,11 +1913,17 @@ export default function Monitoring() {
 
             <Dialog open={bulkAckTarget !== null} onClose={closeBulkAck} maxWidth="sm" fullWidth>
                 <DialogTitle>
-                    {bulkAckTarget === 'scheduler' ? '스케줄러 로그 일괄 확인' : '에러 로그 일괄 확인'}
+                    {bulkAckTarget === 'scheduler' ? '스케줄러 로그 일괄 확인'
+                        : bulkAckTarget === 'errorGroup' ? '에러 로그 묶음 확인'
+                        : '에러 로그 일괄 확인'}
                 </DialogTitle>
                 <DialogContent>
                     <Typography variant="body2" sx={{mb: 2}}>
-                        전체 미확인 <b>{bulkAckTarget === 'scheduler' ? unackCount.schedulerLogs : unackCount.errorLogs}건</b>을 일괄 확인합니다.
+                        {bulkAckTarget === 'scheduler'
+                            ? <>전체 미확인 <b>{unackCount.schedulerLogs}건</b>을 일괄 확인합니다.</>
+                            : bulkAckTarget === 'errorGroup'
+                                ? <>이 묶음의 미확인 오류를 모두 확인합니다. 기간·키워드 조건과 관계없이 묶음 전체에 적용됩니다.</>
+                                : <>미확인 묶음 <b>{unackCount.errorLogs}개</b>의 오류를 모두 확인합니다.</>}
                     </Typography>
                     <TextField
                         label="사유 (선택)"
@@ -1810,7 +1939,9 @@ export default function Monitoring() {
                     <Button onClick={closeBulkAck} disabled={bulkAckSaving}>취소</Button>
                     <Button
                         onClick={confirmBulkAck}
-                        disabled={bulkAckSaving || (bulkAckTarget === 'scheduler' ? unackCount.schedulerLogs === 0 : unackCount.errorLogs === 0)}
+                        disabled={bulkAckSaving || (bulkAckTarget === 'scheduler' ? unackCount.schedulerLogs === 0
+                            : bulkAckTarget === 'error' ? unackCount.errorLogs === 0
+                            : errorGroupUnack === 0)}
                         variant="contained"
                     >
                         처리

@@ -49,6 +49,9 @@ export interface AcknowledgeLogReq {
 export interface BulkAcknowledgeReq {
     note?: string | null;
     ids?: number[] | null;
+    /** 에러 로그 전용: 둘 다 있으면 그 묶음의 미확인 건 전부를 확인 */
+    loggerName?: string | null;
+    fingerprint?: string | null;
 }
 
 export interface BulkAcknowledgeRes {
@@ -58,6 +61,7 @@ export interface BulkAcknowledgeRes {
 
 export interface UnacknowledgedCountRes {
     schedulerLogs: number;
+    /** 미확인 건이 남은 에러 로그 묶음 수 (건수 아님) */
     errorLogs: number;
 }
 
@@ -102,8 +106,25 @@ export interface RedisOverviewRes {
     unackCount: UnacknowledgedCountRes;
 }
 
+/** 같은 logger·같은 문장 틀의 에러 로그 묶음. 처음·마지막·횟수는 필터(날짜·키워드) 안의 건만으로 센 값, 미확인 건수·확인 상태는 보관 전체 기준 */
+export interface ErrorLogGroupRes {
+    loggerName: string;
+    fingerprint: string;
+    message: string | null;      // 가장 최근 건 메시지
+    schedulerName: string | null;
+    firstOccurredAt: string;
+    lastOccurredAt: string;
+    count: number;
+    unacknowledgedCount: number;
+    acknowledged: boolean;
+}
+
+/** 묶음 목록이면 groups, 묶음을 열었으면 logs·groupUnacknowledgedCount 만 채워진다 */
 export interface ErrorLogsOverviewRes {
-    logs: PageRes<ErrorLogRes>;
+    groups: PageRes<ErrorLogGroupRes> | null;
+    logs: PageRes<ErrorLogRes> | null;
+    /** 연 묶음의 미확인 건수 (기간·키워드 필터와 무관하게 보관 전체 기준) */
+    groupUnacknowledgedCount: number | null;
     unackCount: UnacknowledgedCountRes;
 }
 
@@ -176,6 +197,9 @@ export interface ErrorLogsReq {
     fromDate?: string | null;
     toDate?: string | null;
     messageKeyword?: string | null;
+    /** 둘 다 있으면 그 묶음의 개별 건 목록 */
+    loggerName?: string | null;
+    fingerprint?: string | null;
     page?: number;
     size?: number;
 }
