@@ -112,7 +112,7 @@ function SignalsPanel() {
         },
         {
             field: 'volCapRatio', headerName: '최대비중', width: 95, align: 'right', headerAlign: 'right',
-            description: '변동성으로 산정한 종목당 최대 비중(5~10%). volCap = clamp(10%×25%/변동성, 5%, 10%).',
+            description: '변동성으로 산정한 종목당 최대 비중(5~10%). volCap = clamp(10%×40%/변동성, 5%, 10%).',
             renderCell: (p) => (p.value == null ? '-' : fmtPct((p.value as number) * 100, 1)),
         },
         {

@@ -33,7 +33,7 @@ export interface AdminRecommendPickRes {
     frgnrMcapRatio: number | null;         // 외국인 시총비중 signed (≥0.1% STRONG / ≥0.05% 일반)
     frgnrSameDirK: number | null;          // 외국인 동조 K (history 만)
     priorTrendRatio: number | null;        // B′ 추세 명확성 (≥0.7 STRONG 게이트)
-    foreignerAligned: boolean | null;      // 옵션B: 외국인 12일 동조
+    foreignerAligned: boolean | null;      // 옵션B: 외국인 동조 (매수 25일 / 매도 12일)
     marketCap: number | null;              // 시총(억) (history 만)
 
     // 후행 모듈 trigger — 매크로(동행지표) 제외
