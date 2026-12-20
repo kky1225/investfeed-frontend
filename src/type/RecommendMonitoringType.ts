@@ -30,10 +30,10 @@ export interface AdminRecommendPickRes {
     penfndK: number | null;                // 연기금 K (≥3.0 + B′통과 → STRONG)
     frgnrBlocked: boolean | null;          // 외국인 반대매매 BLOCK 여부
     frgnrOppositeK: number | null;         // 외국인 반대 K (강반대 3.0↑ HOLD / 중간 1.5~3.0 방향유지)
-    frgnrMcapRatio: number | null;         // 외국인 시총비중 signed (≥0.1% STRONG / ≥0.05% 일반)
+    frgnrMcapRatio: number | null;         // 외국인 시총비중 signed (≥0.1% STRONG / 일반: 매수 >0, 매도 ≥0.05%)
     frgnrSameDirK: number | null;          // 외국인 동조 K (history 만)
     priorTrendRatio: number | null;        // B′ 추세 명확성 (≥0.7 STRONG 게이트)
-    foreignerAligned: boolean | null;      // 옵션B: 외국인 동조 (매수 25일 / 매도 12일)
+    foreignerAligned: boolean | null;      // 옵션B: 외국인 25일 동조
     marketCap: number | null;              // 시총(억) (history 만)
 
     // 후행 모듈 trigger — 매크로(동행지표) 제외
