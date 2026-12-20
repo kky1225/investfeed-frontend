@@ -7,9 +7,14 @@ import type {StockInvestorFlow, StockInvestorFlowRes} from "../../type/StockType
 import type {InvestorFlows} from "../../lib/chart/types.ts";
 import {parseChartTime} from "./chartCandles.ts";
 
-/** 최근 페이지보다 앞선 날들. 종목마다 하나를 조회 캐시에 두고 같은 종목의 차트들이 함께 쓴다 */
+/**
+ * 받아 둔 과거의 날들. 종목마다 하나를 조회 캐시에 두고 같은 종목의 차트들이 함께 쓴다.
+ * 이어 받기를 시작할 때의 최근 페이지도 함께 담는다. 날이 바뀌어 최근 페이지에서 오래된 날이 빠져도
+ * 여기에 남아 있어 사이가 비지 않는다
+ */
 interface OlderState {
     start: string,              // 이어 받기를 시작한 날(그때 최근 페이지의 nextCursor)
+    newest: string,             // 담긴 날 중 가장 늦은 날
     flows: StockInvestorFlow[],
     cursor: string | null,      // 다음에 받을 페이지
     done: boolean,              // 더 받을 과거가 없음
@@ -30,7 +35,7 @@ const loadingKeys = new Set<string>();
  * - 최근 페이지(오늘부터)는 1분마다 다시 받아 장중 오늘 값을 갱신한다(수급 표와 같은 잠정치).
  * - 그 이전은 since(차트가 받아 둔 첫 캔들이 든 기간의 시작)까지 한 페이지씩 이어 받는다.
  *   과거 캔들을 더 받아 since 가 앞당겨지면 그만큼 더 받고, 서버가 더 줄 과거가 없다고 하면 멈춘다.
- *   받은 과거는 종목별로 캐시에 두고, 날이 바뀌어 최근 페이지와 사이가 벌어질 때만 처음부터 다시 받는다.
+ *   받은 과거는 종목별로 캐시에 두고 날이 바뀌어도 이어 쓴다. 오래 지나 최근 페이지와 사이가 벌어졌을 때만 처음부터 다시 받는다.
  * enabled 가 false 면 조회하지 않고 flows 는 null 이다.
  * failed: 조회에 실패했는지. 받아 둔 값은 그대로 둔다.
  */
@@ -54,8 +59,8 @@ export const useInvestorFlows = (
         staleTime: Infinity,
         gcTime: OLDER_CACHE_MS,
     });
-    // 최근 페이지가 하루 밀려(날이 바뀜) 이어 받기를 시작한 날과 사이가 벌어졌으면 쓰지 않는다. 겹치는 것은 괜찮다
-    const older = stored && start !== null && stored.start >= start ? stored : null;
+    // 최근 페이지가 담긴 날들보다 뒤로 밀려 사이가 벌어졌으면 쓰지 않는다. 겹치는 것은 괜찮다
+    const older = stored && start !== null && stored.newest >= start ? stored : null;
 
     const days = useMemo(() => {
         if (!latestPage) return [];
@@ -72,7 +77,11 @@ export const useInvestorFlows = (
     useEffect(() => {
         if (!enabled || !latestPage || start === null) return;
         if (!older) {
-            queryClient.setQueryData<OlderState>(olderKey(code), {start, flows: [], cursor: start, done: false, failed: null});
+            const newest = latestPage.flows.reduce((late, flow) => (flow.dt > late ? flow.dt : late), start);
+            queryClient.setQueryData<OlderState>(
+                olderKey(code),
+                {start, newest, flows: latestPage.flows, cursor: start, done: false, failed: null},
+            );
             return;
         }
         if (older.done || older.cursor === null) return;
