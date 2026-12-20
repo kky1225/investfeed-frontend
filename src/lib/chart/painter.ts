@@ -71,15 +71,16 @@ export class Painter {
         this.ctx.textBaseline = 'middle';
     }
 
-    /** 그림 영역(가로 0~plotWidth)의 top~bottom 밖으로 나가지 않게 잘라 그린다. (CSS px) */
-    clipped(top: number, bottom: number, plotWidth: number, draw: () => void) {
+    /** 그림 영역(가로 0~plotWidth)의 top~bottom 밖으로 나가지 않게 잘라 그리고, draw 가 돌려준 값을 그대로 돌려준다. (CSS px) */
+    clipped<T>(top: number, bottom: number, plotWidth: number, draw: () => T): T {
         const ctx = this.ctx;
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, this.px(top), this.px(plotWidth), this.px(bottom) - this.px(top));
         ctx.clip();
-        draw();
+        const result = draw();
         ctx.restore();
+        return result;
     }
 
     /**

@@ -58,6 +58,9 @@ interface TagSpan extends Span {
 }
 const EXTREME_LABEL_GAP = 4;        // 최고·최저가 표시와 캔들 사이 (가로)
 const EXTREME_LABEL_HALO = 2;       // 최고·최저가 글자를 둘러싼 바탕색 테두리의 두께
+const EXTREME_SHIFT_EXTRA = 16;     // 최고·최저가 글자가 화살표를 옆으로 비켜 갈 수 있는 거리: 캔들 한 칸 + 이만큼
+const EXTREME_MAX_DROP = 32;        // 옆에 자리가 없을 때 최고가 글자를 내리거나 최저가 글자를 올릴 수 있는 거리 (화살표 하나는 늘 비킬 수 있다)
+const EXTREME_SIDE_TOLERANCE = 2;   // 왼쪽이 이보다 더 가까울 때만 왼쪽에 적는다. 반올림 차이로 확대·축소 중에 좌우를 오가지 않게 한다
 // 거래량 눈금: 보이는 구간의 상위 2% 를 뺀 값의 2배까지만 잡는다. 튀는 막대 하나가 나머지를 납작하게 누르지 않게 한다
 const VOLUME_PERCENTILE = 0.98;
 const VOLUME_OUTLIER_RATIO = 2;
@@ -451,11 +454,25 @@ const drawCandles = (
     });
 };
 
-/** 캔들 위·아래 글자 표시가 비켜야 할 자리 (기기 픽셀) */
+/** 캔들 둘레의 글자(글자 표시, 최고·최저가 표시)가 비켜야 할 자리 (기기 픽셀) */
 interface Obstacle extends Span {
     left: number,
     right: number,
 }
+
+/** 비켜야 할 자리들을 아래로(down) 또는 위로 밀 때 차례로 마주치는 순서로 놓는다. */
+const inPushOrder = (obstacles: Obstacle[], down: boolean) =>
+    [...obstacles].sort((a, b) => down ? a.top - b.top : b.bottom - a.bottom);
+
+/**
+ * 글자가 어느 자리와도 겹치지 않을 때까지 아래로(down) 또는 위로 민 가운데 높이. 하나를 비켜 간 자리에 다음 것이 있으면 그것도 비킨다.
+ * ordered: inPushOrder 로 놓은 자리들. left·right 는 글자의 좌우 끝, half 는 글자 높이의 반 (기기 픽셀)
+ */
+const pushedPast = (ordered: Obstacle[], down: boolean, left: number, right: number, half: number, y: number) =>
+    ordered.reduce((at, box) => {
+        const overlaps = right > box.left && left < box.right && at + half > box.top && at - half < box.bottom;
+        return !overlaps ? at : down ? box.bottom + half : box.top - half;
+    }, y);
 
 /** 최고·최저가 표시 하나가 놓일 자리 (기기 픽셀). 비켜야 할 자리는 글자를 둘러싼 테두리까지 잡는다 */
 interface ExtremeLabel extends Obstacle {
@@ -469,33 +486,67 @@ interface ExtremeLabel extends Obstacle {
 /**
  * 보이는 구간의 최고가·최저가를 적을 자리를 정한다. 그 캔들 옆에 적고, 오른쪽에 자리가 없으면 왼쪽에 적는다.
  * 글자를 그 가격 높이에 맞춰, 화살표가 꼬리 끝(최고가·최저가 지점)을 바로 가리키게 한다.
+ * 내 매매 화살표(tradeArrows)와 겹치면 옆으로 비킨다. 왼쪽과 오른쪽 중 덜 비켜도 되는 쪽에 적고, 비슷하면 오른쪽에 적는다.
+ * 멀리 비키면 다른 캔들의 가격처럼 읽히므로, 양쪽 다 멀거나 자리가 없으면 캔들 옆에 둔 채 높이만 캔들 안쪽으로 옮긴다.
  * 가격축을 끌어 범위를 좁혀 그 가격이 범위를 벗어나면 적지 않는다.
  * 캔들 위·아래 글자 표시가 이 자리를 비켜야 하므로, 그리기(drawExtremes) 전에 자리부터 정한다.
  */
-const placeExtremes = (frame: Frame): ExtremeLabel[] => {
+const placeExtremes = (frame: Frame, tradeArrows: Obstacle[]): ExtremeLabel[] => {
     const {
         painter, style, chartType, visible, range, priceMin, priceMax, priceTop, priceBottom, priceY, plotRightPx, valueDecimals,
         extremePrefix,
     } = frame;
     const widthOf = (text: string) => painter.ctx.measureText(text).width;
-    const place = (offset: number, price: number, name: string, color: string): ExtremeLabel[] => {
+    const place = (offset: number, price: number, isHigh: boolean): ExtremeLabel[] => {
         if (price < priceMin || price > priceMax) return [];
+        const color = isHigh ? style.upColor : style.downColor;
         const x = painter.centerX(range.from + offset, range);
-        const label = `${name} ${extremePrefix}${formatPrice(price, valueDecimals)}`;
+        const label = `${isHigh ? '최고' : '최저'} ${extremePrefix}${formatPrice(price, valueDecimals)}`;
         const gap = painter.px(EXTREME_LABEL_GAP);
         const halo = painter.px(EXTREME_LABEL_HALO);
-        // 바탕색 테두리가 글자 밖으로 나가는 만큼도 그림 영역 안에 들어와야 축 경계선과 축 라벨을 지우지 않는다
-        const toRight = x + gap + widthOf(`← ${label}`) + halo <= plotRightPx;
         const half = painter.px(FONT_SIZE) / 2;
         const y = clamp(painter.px(priceY(price)), painter.px(priceTop) + half, painter.px(priceBottom) - half);
-        const text = toRight ? `← ${label}` : `${label} →`;
-        // 오른쪽 끝에 반쯤 걸친 캔들은 x 가 그림 영역 밖일 수 있다. 글자와 테두리가 가격축 라벨을 덮지 않게 영역 안으로 당긴다
-        const textX = toRight ? x + gap : Math.min(x - gap, plotRightPx - halo);
-        const start = toRight ? textX : textX - widthOf(text);
-        return [{
-            text, color, align: toRight ? 'left' : 'right', x: textX, y,
-            left: start - halo, right: start + widthOf(text) + halo, top: y - half - halo, bottom: y + half + halo,
-        }];
+        const span = {y, top: y - half - halo, bottom: y + half + halo};
+        // 글자를 캔들의 오른쪽·왼쪽에 적을 때의 자리. 화살표를 캔들에 가까운 것부터 차례로 비키고, 비킨 거리(shift)를 함께 돌려준다
+        const rightOf = (arrows: Obstacle[]) => {
+            const text = `← ${label}`;
+            const width = widthOf(text);
+            const start = [...arrows].sort((a, b) => a.left - b.left).reduce(
+                (at, arrow) => at + width > arrow.left && at < arrow.right ? arrow.right : at, x + gap,
+            );
+            const placed: ExtremeLabel = {
+                ...span, text, color, align: 'left', x: start, left: start - halo, right: start + width + halo,
+            };
+            return {placed, shift: start - (x + gap)};
+        };
+        const leftOf = (arrows: Obstacle[]) => {
+            const text = `${label} →`;
+            const width = widthOf(text);
+            // 오른쪽 끝에 반쯤 걸친 캔들은 x 가 그림 영역 밖일 수 있다. 글자와 테두리가 가격축 라벨을 덮지 않게 영역 안으로 당긴다
+            const nearest = Math.min(x - gap, plotRightPx - halo);
+            const end = [...arrows].sort((a, b) => b.right - a.right).reduce(
+                (at, arrow) => at > arrow.left && at - width < arrow.right ? arrow.left : at, nearest,
+            );
+            const placed: ExtremeLabel = {
+                ...span, text, color, align: 'right', x: end, left: end - width - halo, right: end + halo,
+            };
+            return {placed, shift: nearest - end};
+        };
+        // 바탕색 테두리가 글자 밖으로 나가는 만큼도 그림 영역 안에 들어와야 축 경계선과 축 라벨을 지우지 않는다
+        const fits = ({left, right: end}: ExtremeLabel) => left >= 0 && end <= plotRightPx;
+        const beside = tradeArrows.filter(({top, bottom}) => y + half > top && y - half < bottom);
+        const onRight = rightOf(beside);
+        const onLeft = leftOf(beside);
+        const maxShift = painter.px(range.spacing + EXTREME_SHIFT_EXTRA);
+        const [rightOk, leftOk] = [onRight, onLeft].map(({placed, shift}) => shift <= maxShift && fits(placed));
+        if (leftOk && (!rightOk || onLeft.shift + painter.px(EXTREME_SIDE_TOLERANCE) < onRight.shift)) return [onLeft.placed];
+        if (rightOk) return [onRight.placed];
+        // 옆으로 비킬 수 없으면 최고가 글자는 아래로, 최저가 글자는 위로 옮긴다. 그래도 멀면 제자리에 적는다(이때는 화살표를 가린다)
+        const inRight = rightOf([]).placed;
+        const plain = inRight.right <= plotRightPx ? inRight : leftOf([]).placed;
+        const moved = pushedPast(inPushOrder(tradeArrows, isHigh), isHigh, plain.left, plain.right, half, y);
+        const drop = Math.abs(moved - y) <= painter.px(EXTREME_MAX_DROP) ? moved - y : 0;
+        return [{...plain, y: y + drop, top: plain.top + drop, bottom: plain.bottom + drop}];
     };
     // 선·영역·기준선 차트는 꼬리가 없으므로 종가 기준으로 찾는다. 하이킨아시는 실제 고가·저가를 적는다.
     const closeOnly = isCloseOnly(chartType);
@@ -504,8 +555,8 @@ const placeExtremes = (frame: Frame): ExtremeLabel[] => {
     const highOffset = visible.reduce((best, candle, offset) => highOf(candle) > highOf(visible[best]) ? offset : best, 0);
     const lowOffset = visible.reduce((best, candle, offset) => lowOf(candle) < lowOf(visible[best]) ? offset : best, 0);
     return [
-        ...place(highOffset, highOf(visible[highOffset]), '최고', style.upColor),
-        ...place(lowOffset, lowOf(visible[lowOffset]), '최저', style.downColor),
+        ...place(highOffset, highOf(visible[highOffset]), true),
+        ...place(lowOffset, lowOf(visible[lowOffset]), false),
     ];
 };
 
@@ -639,9 +690,8 @@ const drawSignalMarks = (frame: Frame, signalMarks: SignalMark[], obstacles: Obs
         && Math.abs(other.index - index) * spacing < (widths[order] + widths[otherOrder]) / 2
     )));
     const closeOnly = isCloseOnly(chartType);
-    // 글자를 미는 방향으로 차례대로 놓아 둔다. 하나를 비켜 간 자리에 다음 것이 있으면 그것도 비킨다
-    const downward = [...obstacles].sort((a, b) => a.top - b.top);
-    const upward = [...obstacles].sort((a, b) => b.bottom - a.bottom);
+    const downward = inPushOrder(obstacles, true);
+    const upward = inPushOrder(obstacles, false);
     ctx.save();
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
@@ -659,11 +709,10 @@ const drawSignalMarks = (frame: Frame, signalMarks: SignalMark[], obstacles: Obs
         const price = closeOnly ? candle.close : below ? candle.low : candle.high;
         const x = painter.centerX(index, range);
         const halfWidth = asText ? widths[order] / 2 - halo : half;
-        const apart = (below ? downward : upward).reduce((at, box) => {
-            const overlaps = x + halfWidth > box.left && x - halfWidth < box.right
-                && at + half > box.top && at - half < box.bottom;
-            return !overlaps ? at : below ? box.bottom + half : box.top - half;
-        }, painter.px(priceY(price)) + toward * (gap + half));
+        const apart = pushedPast(
+            below ? downward : upward, below, x - halfWidth, x + halfWidth, half,
+            painter.px(priceY(price)) + toward * (gap + half),
+        );
         const y = clamp(apart, top, bottom);
         const color = textColorOf(
             style, side === 'buy' ? style.upColor : side === 'sell' ? style.downColor : style.textColor,
@@ -1053,11 +1102,13 @@ export const renderMain = (painter: Painter, input: MainInput): Layout | null =>
     drawSessionBreaks(frame);
     drawBorders(frame);
     drawCandles(frame, averages, averageColors, averageStrokes, priceOverlays, volumeOverlays);
-    const extremes = placeExtremes(frame);
     // 오른쪽 끝에 반쯤 걸친 캔들의 세모가 가격축 위로 넘어가지 않게, 캔들처럼 가격 영역 안에서 자른다.
-    painter.clipped(frame.priceTop, frame.priceBottom, frame.plotWidth, () => {
+    // 최고·최저가 표시는 화살표를 비키고, 글자 표시는 그 둘을 모두 비킨다.
+    const extremes = painter.clipped(frame.priceTop, frame.priceBottom, frame.plotWidth, () => {
         const arrows = drawTradeMarks(frame, input.tradeMarks);
-        drawSignalMarks(frame, input.signalMarks, [...arrows, ...extremes]);
+        const labels = placeExtremes(frame, arrows);
+        drawSignalMarks(frame, input.signalMarks, [...arrows, ...labels]);
+        return labels;
     });
     const currentPriceTag = drawCurrentPrice(frame);
     // 비교 종목과 가격선의 축 라벨은 한데 모아, 서로와 현재가 라벨을 비켜 쌓는다.
