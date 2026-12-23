@@ -6,6 +6,7 @@ export interface MarketIndexRes {
     changeRate: string;
     delayStatus: string;
     updatedAt: string;
+    source?: string | null;
 }
 
 export interface CryptoSummary {

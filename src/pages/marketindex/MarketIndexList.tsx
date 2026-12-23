@@ -38,7 +38,11 @@ const BOND_SECTIONS = [
 ];
 
 
+// 비교할 가격이 없어 등락을 계산하지 못한 값의 표기
+const NO_CHANGE = '-';
+
 const getTrend = (changeRate: string): 'up' | 'down' | 'neutral' => {
+    if (changeRate === NO_CHANGE) return 'neutral';
     if (changeRate.startsWith('+')) return 'up';
     if (changeRate.startsWith('-')) return 'down';
     return 'neutral';
@@ -177,6 +181,11 @@ export default function MarketIndexList() {
                                                 <Typography variant="body2" sx={{fontWeight: 600}} noWrap>
                                                     {item ? item.name : <Skeleton width="70%"/>}
                                                 </Typography>
+                                                {item?.source && (
+                                                    <Typography variant="caption" sx={{display: 'block', color: 'text.secondary'}} noWrap>
+                                                        {item.source}
+                                                    </Typography>
+                                                )}
                                             </TableCell>
                                             <TableCell align="right">
                                                 <Typography variant="body2" sx={{fontWeight: 700}} noWrap>
@@ -185,7 +194,7 @@ export default function MarketIndexList() {
                                             </TableCell>
                                             <TableCell align="right">
                                                 <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'flex-end'}}>
-                                                    {item && <TrendIcon trend={trend}/>}
+                                                    {item && item.changeRate !== NO_CHANGE && <TrendIcon trend={trend}/>}
                                                     <Typography variant="body2" sx={{color, fontWeight: 600}} noWrap>
                                                         {item ? item.changeAmount : <Skeleton width={70}/>}
                                                     </Typography>
