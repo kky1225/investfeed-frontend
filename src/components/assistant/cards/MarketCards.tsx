@@ -16,6 +16,7 @@ import AssistantBubble from '../AssistantBubble';
 import SectorHeatmap, {HeatmapLegend, type HeatmapTile} from '../../SectorHeatmap';
 import {stockCardTitle, streakText} from './cardText';
 import TickerBox from '../../TickerBox';
+import UsSessionChange from '../../UsSessionChange';
 import dayjs from 'dayjs';
 import type {
     BriefingPointerPayload, CalendarItemPayload, GlobalIndexPayload, MarketInvestorFlowPayload, MarketSummaryPayload,
@@ -261,9 +262,11 @@ function QuoteHeader({q}: { q: StockQuotePayload }) {
     return (
         <Box>
             {q.market === 'US' ? (
-                // 미국 종목 상세와 같은 두 줄: 가격 / [장 이름] 등락. 장 이름은 토스 연동 회원의 데이·프리·애프터마켓만 (2026-11-11)
+                // 미국 종목 상세와 같은 구성: 가격 / [정규장 등락] / [장 이름] 등락. 장 이름은 토스 연동 회원만 (2026-11-11),
+                // 정규장 줄은 애프터마켓부터 다음 데이마켓 전까지만 (2026-12-27)
                 <>
                     {priceText}
+                    <UsSessionChange label="정규장" amount={q.session?.regularChangeAmount} rate={q.session?.regularChangeRate}/>
                     <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{mt: 0.25}}>
                         {q.session && <Typography variant="body2" sx={{fontWeight: 600}}>{q.session.label}</Typography>}
                         {change}
@@ -605,24 +608,22 @@ export function WatchlistGroupsCard({p, meta, onPick}: { p: WatchlistGroupsPaylo
     );
 }
 
-/** 관심종목 그룹 하나: 관심종목 화면과 같은 열 (종목명 · 거래소 · 등락률 · [장구분 등락률] · 현재가), 10개 미리보기 + 더보기 */
+/** 관심종목 그룹 하나: 관심종목 화면과 같은 열 (종목명 · 거래소 · 등락률 · 현재가), 10개 미리보기 + 더보기 */
 export function WatchlistCard({p, meta}: { p: WatchlistPayload; meta: Meta }) {
     const [expanded, setExpanded] = useState(false);
     const shown = expanded ? p.items : p.items.slice(0, FLOW_PREVIEW);
     const crypto = p.kind === 'CRYPTO';
-    const session = p.sessionLabel !== null;
     return (
         <CardFrame title={`관심종목 · ${p.groupName}`} {...meta} link={p.link} linkLabel="관심종목 화면">
             {p.items.length === 0
                 ? <Typography variant="body2" color="text.secondary">그룹에 종목이 없습니다</Typography>
                 : <MiniTable
-                    head={['종목명', ...(crypto ? [] : ['거래소']), '등락률', ...(session ? [`${p.sessionLabel} 등락률`] : []), '현재가']}
+                    head={['종목명', ...(crypto ? [] : ['거래소']), '등락률', '현재가']}
                     maxHeight={expanded ? 520 : undefined}
                     rows={shown.map((s) => [
                         <Link component={RouterLink} to={s.link} underline="hover">{s.name}</Link>,
                         ...(crypto ? [] : [s.market === 'US' ? (EXCHANGE_LABEL[s.exchange ?? ''] ?? s.exchange) : (s.exchange ?? '')]),
                         rateChip(s.changeRate),
-                        ...(session ? [s.market === 'US' ? rateChip(s.sessionRate) : ''] : []),
                         // 코인은 1원 미만도 있어 코인 화면처럼 소수까지 표기
                         crypto ? (s.price === null ? '-' : `${s.price.toLocaleString()}원`) : price(s.price, s.currency),
                     ])}

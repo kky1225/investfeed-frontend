@@ -75,13 +75,17 @@ export interface UsStockDetailRes {
     usStockInfo: UsStockInfo;
     chartList: UsStockChart[];
     dailyPriceList: UsStockDailyPrice[];
-    /** 데이·프리·애프터마켓 등락률 기준 (토스 연동 회원만, 정규장·휴장이면 null) */
+    /** 현재 장 표시 (토스 연동 회원만) */
     sessionBase?: UsSessionBase | null;
     /** 이 종목이 들어 있는 내 관심 그룹 */
     watchlistGroupIds?: number[];
 }
 
 export interface UsSessionBase {
+    /** 데이마켓 / 프리마켓 / 정규장 / 애프터마켓 */
     sessionLabel: string;
-    regularClose: number;
+    regularOpen: boolean;
+    /** 방금 끝난 정규장의 등락 (USD, %). 애프터마켓부터 다음 데이마켓 전까지만 (주말 포함) */
+    regularChangeAmount: number | null;
+    regularChangeRate: number | null;
 }

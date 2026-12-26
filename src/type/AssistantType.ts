@@ -177,7 +177,11 @@ export interface StockProfilePayload {
     disparityRate?: number | null;
 }
 
-export interface SessionQuotePayload { label: string; regularClose: number; regularCloseDate: string; changeAmount: number; changeRate: number; }
+export interface SessionQuotePayload {
+    label: string; regularClose: number; regularCloseDate: string; changeAmount: number; changeRate: number;
+    /** 방금 끝난 정규장의 등락 (2026-12-27~). 애프터마켓부터 다음 데이마켓 전까지만. 이전 카드에는 없음 */
+    regularChangeAmount?: number | null; regularChangeRate?: number | null;
+}
 
 /** 여러 종목 중 일부만 그날 조회할 수 없을 때 (예: 미국만 휴장) */
 export interface StockQuoteAnswerPayload { quotes: StockQuotePayload[]; notice: string; }
@@ -279,12 +283,10 @@ export interface WatchlistItemPayload {
     /** 국내 시장명(코스피 등) 또는 미국 거래소 코드(ND/NY/NA). 코인은 null */
     exchange: string | null;
     link: string; currency: string; price: number | null; changeRate: number | null;
-    /** 미국 데이·프리·애프터마켓 등락률 (토스 연동 회원만) */
-    sessionRate: number | null;
 }
 export interface WatchlistPayload {
     groupId: number; kind: WatchlistKind; groupName: string; link: string;
-    sessionLabel: string | null; items: WatchlistItemPayload[];
+    items: WatchlistItemPayload[];
 }
 
 export interface CircuitBreakerAnswerPayload {

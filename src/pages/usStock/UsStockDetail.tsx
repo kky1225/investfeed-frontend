@@ -31,6 +31,7 @@ import FreshnessIndicator from "../../components/FreshnessIndicator.tsx";
 import {usePollingQuery} from "../../lib/pollingQuery.ts";
 import {EXCHANGE_LABEL} from "../../lib/exchange.ts";
 import TickerBox from "../../components/TickerBox.tsx";
+import UsSessionChange from "../../components/UsSessionChange.tsx";
 
 
 interface UsStockRangeProps {
@@ -313,8 +314,9 @@ const UsStockDetail = () => {
     // 차트 캔들. 분봉의 시각은 키움이 주는 미국 동부 시각 그대로다.
     const candleList = useMemo(() => toCandles(result?.chartList ?? []), [result]);
     // 실시간 가격은 차트(AssetChart)가 마지막 캔들에만 반영한다.
-    // 일봉 이상은 정규장 캔들이므로, 데이·프리·애프터마켓(sessionBase 가 있을 때)의 가격은 넘기지 않는다.
-    const chartLivePrice = !isMinuteChart(chartType) && result?.sessionBase ? null : livePrice?.curPrc;
+    // 일봉 이상은 정규장 캔들이므로, 데이·프리·애프터마켓의 가격은 넘기지 않는다.
+    const extendedHours = !!result?.sessionBase && !result.sessionBase.regularOpen;
+    const chartLivePrice = !isMinuteChart(chartType) && extendedHours ? null : livePrice?.curPrc;
 
     const labelColors = {
         up: 'error' as const,
@@ -414,9 +416,16 @@ const UsStockDetail = () => {
                                     )}
                                 </Stack>
                                 {/*
-                                  * 둘째 줄: [장 이름] 등락 금액 · 등락률 (토스 MTS 와 같은 두 줄 구성, 2026-11-11).
-                                  * 장 이름은 토스 연동 회원의 데이·프리·애프터마켓만 — 실시간 등락률이 이미 토스 체결가 기준이라 장구분 등락률 줄은 따로 두지 않는다
+                                  * [장 이름] 등락 금액 · 등락률 (2026-11-11). 장 이름은 토스 연동 회원만 — 실시간 등락률이 이미 그 장의 등락률이다.
+                                  * 애프터마켓부터 다음 데이마켓 전까지는 방금 끝난 정규장 등락을 윗줄에 함께 보여 준다 (2026-12-27)
                                   */}
+                                {!loading && result?.sessionBase && (
+                                    <UsSessionChange
+                                        label="정규장"
+                                        amount={result.sessionBase.regularChangeAmount}
+                                        rate={result.sessionBase.regularChangeRate}
+                                    />
+                                )}
                                 <Stack direction="row" sx={{alignItems: 'center', gap: 1, mt: 0.5}}>
                                     {!loading && result?.sessionBase && (
                                         <Typography variant="body2" sx={{fontWeight: 600}}>{result.sessionBase.sessionLabel}</Typography>
