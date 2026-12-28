@@ -28,7 +28,7 @@ const TABLE_SECTIONS = [
     {title: '미국 증시', types: ['NASDAQ', 'SP500', 'VIX', 'PHILADELPHIA_SEMICONDUCTOR']},
     {title: '국내 증시', types: ['KOSPI', 'KOSDAQ']},
     {title: '환율 · 지수', types: ['USD_KRW', 'DOLLAR_INDEX']},
-    {title: '원자재', types: ['GOLD_INTERNATIONAL', 'WTI']},
+    {title: '원자재', types: ['GOLD_INTERNATIONAL', 'WTI', 'SILVER', 'COPPER']},
 ];
 
 // 국채 섹션 (페이지 맨 아래 2칸). 형식은 위 표 섹션과 같다
