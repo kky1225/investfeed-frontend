@@ -39,6 +39,7 @@ const toHoldingStock = (item: UnifiedHoldingItem): HoldingStock => ({
     rmndQty: "0",
     possRt: item.possRt,
     predClosePric: "0",
+    noQuote: item.noQuote,
 });
 
 export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps) {
@@ -65,7 +66,7 @@ export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps
 
             const updated = prev.map(item => {
                 const newCurPrc = curPrcMap.get(item.stkCd);
-                if (!newCurPrc) return item;
+                if (!newCurPrc || item.noQuote) return item;
 
                 const curPrc = newCurPrc;
                 // 수량 = 평가금액 / 현재가 (원래 수량 역산)
@@ -85,7 +86,7 @@ export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps
             }));
 
             // 요약 업데이트
-            const totalPur = withPossRt.reduce((sum, h) => sum + h.purAmt, 0);
+            const totalPur = withPossRt.reduce((sum, h) => h.noQuote ? sum : sum + h.purAmt, 0);
             const totalPl = totalEvlt - totalPur;
             const totalPrftRt = totalPur > 0 ? (totalPl / totalPur * 100).toFixed(2) : "0";
             setGroupSummary(prev => ({
@@ -125,16 +126,17 @@ export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps
     useCryptoHoldingStream(cryptoCodes, handleCryptoStreamUpdate, fetchAssetCryptoStream);
 
     const profitColor = groupSummary.evltPl > 0 ? 'error.main' : groupSummary.evltPl < 0 ? 'info.main' : 'text.primary';
-    const holdingStocks = holdings.map(toHoldingStock);
+    const holdingStocks = holdings.filter(h => !h.noQuote).map(toHoldingStock);
+    const noQuoteCount = holdings.length - holdingStocks.length;
 
     const columns: GridColDef[] = [
         {field: 'stkNm', headerName: group === 'stock' ? '종목명' : '코인명', flex: 1.5, minWidth: 150},
         {field: 'prftRt', headerName: '수익률', flex: 0.8, minWidth: 100, renderCell: (params) => renderChip(params.value as number)},
-        {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
-        {field: 'evltAmt', headerName: '평가금액', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{params.value.toLocaleString()}</BlindText>},
-        {field: 'evltPl', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{renderTradeColor(params.value)}</BlindText>},
+        {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
+        {field: 'evltAmt', headerName: '평가금액', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{params.value.toLocaleString()}</BlindText>},
+        {field: 'evltPl', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{renderTradeColor(params.value)}</BlindText>},
         {field: 'purAmt', headerName: '매입금액', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{params.value.toLocaleString()}</BlindText>},
-        {field: 'possRt', headerName: '비중', flex: 0.6, minWidth: 80, valueFormatter: (value: string) => `${value}%`},
+        {field: 'possRt', headerName: '비중', flex: 0.6, minWidth: 80, valueFormatter: (value: string, row) => row.noQuote ? '-' : `${value}%`},
         {field: 'brokerName', headerName: group === 'stock' ? '증권사' : '거래소', flex: 0.8, minWidth: 100},
     ];
 
@@ -149,6 +151,7 @@ export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps
         prftRt: item.prftRt,
         possRt: item.possRt,
         brokerName: item.brokerName,
+        noQuote: item.noQuote,
     }));
 
     return (
@@ -156,7 +159,7 @@ export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps
             <Card variant="outlined" sx={{mb: 3}}>
                 <CardContent>
                     <Typography component="h2" variant="subtitle2" sx={{mb: 2}}>
-                        {title} 상세
+                        {title} 상세{noQuoteCount > 0 && ` · 시세 없는 코인 ${noQuoteCount}개 제외`}
                     </Typography>
 
                     <Stack direction="row" spacing={4} divider={<Divider orientation="vertical" flexItem/>} sx={{mb: 3}}>

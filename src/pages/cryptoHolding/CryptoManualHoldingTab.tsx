@@ -2,7 +2,7 @@ import React, {createContext, useCallback, useContext, useMemo, useState} from "
 import {mergeLive} from "../../lib/streamOverlay.ts";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {requireOk} from "../../lib/apiResponse.ts";
-import {useNavigate} from "react-router-dom";
+import {useOpenCryptoDetail} from "../../hooks/useOpenCryptoDetail.ts";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Collapse from "@mui/material/Collapse";
@@ -125,10 +125,10 @@ const toHoldingStocks = (items: ManualHolding[], priceMap?: Map<string, string>)
         const predClosePric = stripSign(item.basePric || "0");
         const purAmt = String(item.purAmt);
         const evltAmt = String(Number(curPrc) * item.quantity);
-        const evltvPrft = String(Number(evltAmt) - item.purAmt);
+        const evltvPrft = item.noQuote ? "0" : String(Number(evltAmt) - item.purAmt);
         const prftRtVal = item.purAmt !== 0
             ? (Number(evltAmt) - item.purAmt) / item.purAmt * 100 : 0;
-        const prftRt = prftRtVal > 0 ? `+${prftRtVal.toFixed(2)}` : prftRtVal.toFixed(2);
+        const prftRt = item.noQuote ? "-" : prftRtVal > 0 ? `+${prftRtVal.toFixed(2)}` : prftRtVal.toFixed(2);
 
         return {
             id: item.id,
@@ -143,6 +143,7 @@ const toHoldingStocks = (items: ManualHolding[], priceMap?: Map<string, string>)
             rmndQty: String(item.quantity),
             possRt: "0",
             predClosePric,
+            noQuote: item.noQuote,
         };
     });
 
@@ -154,7 +155,7 @@ const toHoldingStocks = (items: ManualHolding[], priceMap?: Map<string, string>)
 };
 
 export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabProps) {
-    const navigate = useNavigate();
+    const openCryptoDetail = useOpenCryptoDetail();
     const queryClient = useQueryClient();
     const [showChart, setShowChart] = useState(false);
     const {isBlind} = useBlindMode();
@@ -221,7 +222,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
 
         const updated = ordered.map(stock => {
             const buffer = liveOverlay.get(stock.stkCd);
-            if (!buffer || !buffer.curPrc) return stock;
+            if (!buffer || !buffer.curPrc || stock.noQuote) return stock;
             const curPrc = buffer.curPrc;
             const evltAmt = String(Number(curPrc) * Number(stock.rmndQty));
             const evltvPrft = String(Number(evltAmt) - Number(stock.purAmt));
@@ -239,7 +240,8 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
     }, [baseHoldings, orderOverride, liveOverlay]);
 
     const balance: string = balanceOverride ?? String(holdingData?.balance ?? 0);
-    const totPurAmt = useMemo(() => String(holdings.reduce((sum, s) => sum + Number(s.purAmt), 0)), [holdings]);
+    const quotedHoldings = useMemo(() => holdings.filter(h => !h.noQuote), [holdings]);
+    const totPurAmt = useMemo(() => String(quotedHoldings.reduce((sum, s) => sum + Number(s.purAmt), 0)), [quotedHoldings]);
     const totEvltAmt = useMemo(() => String(holdings.reduce((sum, s) => sum + Number(s.evltAmt), 0)), [holdings]);
     const totEvltPl = useMemo(() => String(Number(totEvltAmt) - Number(totPurAmt)), [totEvltAmt, totPurAmt]);
     const totPrftRt = useMemo(() => {
@@ -334,13 +336,13 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
         },
         {field: 'stkNm', headerName: '코인명', flex: 1.5, minWidth: 150},
         {field: 'prftRt', headerName: '수익률', flex: 0.8, minWidth: 100, renderCell: (params) => renderChip(params.value as number)},
-        {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
+        {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
         {field: 'rmndQty', headerName: '보유수량', flex: 0.8, minWidth: 80, renderCell: (params) => <BlindText>{params.value}</BlindText>},
         {field: 'purPric', headerName: '매입가', flex: 1, minWidth: 100, valueFormatter: (value: string) => Number(value).toLocaleString()},
-        {field: 'evltAmt', headerName: '평가금액', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
-        {field: 'evltvPrft', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{renderTradeColor(Number(params.value))}</BlindText>},
+        {field: 'evltAmt', headerName: '평가금액', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
+        {field: 'evltvPrft', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{renderTradeColor(Number(params.value))}</BlindText>},
         {field: 'purAmt', headerName: '매입금액', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
-        {field: 'possRt', headerName: '비중', flex: 0.6, minWidth: 80, valueFormatter: (value: string) => `${value}%`},
+        {field: 'possRt', headerName: '비중', flex: 0.6, minWidth: 80, valueFormatter: (value: string, row) => row.noQuote ? '-' : `${value}%`},
         {
             field: 'actions', headerName: '', width: 70, sortable: false, filterable: false, disableColumnMenu: true, align: 'center', headerAlign: 'center',
             renderCell: (params: GridRenderCellParams) => (
@@ -367,6 +369,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
         evltvPrft: stock.evltvPrft,
         prftRt: stock.prftRt,
         possRt: stock.possRt,
+        noQuote: stock.noQuote,
     }));
 
     return (
@@ -381,6 +384,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
                 onBalanceUpdate={handleBalanceUpdate}
                 dailyPl={dailyPl}
                 loading={loading}
+                noQuoteCount={holdings.length - quotedHoldings.length}
             />
 
             <Box sx={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2}}>
@@ -418,7 +422,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
 
             <Collapse in={showChart}>
                 <Box sx={{mb: 3}}>
-                    <CustomPieChart holdings={holdings} totalEvltAmt={totEvltAmt}/>
+                    <CustomPieChart holdings={quotedHoldings} totalEvltAmt={totEvltAmt}/>
                 </Box>
             </Collapse>
 
@@ -440,7 +444,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
                         columns={columns}
                         onCellClick={(params) => {
                             if (params.field !== 'actions' && params.field !== '__drag__') {
-                                navigate(`/crypto/detail/${params.row.stkCd}`);
+                                openCryptoDetail(params.row.stkCd, params.row.noQuote);
                             }
                         }}
                         getRowClassName={(params) =>

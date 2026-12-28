@@ -36,6 +36,7 @@ import {DndContext, DragEndEvent, PointerSensor, TouchSensor, useSensor, useSens
 import {arrayMove, SortableContext, useSortable, verticalListSortingStrategy} from "@dnd-kit/sortable";
 import {CSS} from "@dnd-kit/utilities";
 import {useNavigate, useParams} from "react-router-dom";
+import {useOpenCryptoDetail} from "../../hooks/useOpenCryptoDetail.ts";
 import {
     addCryptoWatchlistItem,
     createCryptoWatchlistGroup,
@@ -186,6 +187,7 @@ const DraggableRow = React.forwardRef<HTMLDivElement, GridRowProps>((props, _ref
 
 const CryptoWatchlist = () => {
     const navigate = useNavigate();
+    const openCryptoDetail = useOpenCryptoDetail();
     const {groupId} = useParams<{ groupId: string }>();
     const queryClient = useQueryClient();
 
@@ -754,7 +756,7 @@ const CryptoWatchlist = () => {
                                     disableColumnResize
                                     density="compact"
                                     loading={itemsLoading}
-                                    onRowClick={(params) => navigate(`/crypto/detail/${params.row.market}`)}
+                                    onRowClick={(params) => openCryptoDetail(params.row.market, params.row.tradePrice == null)}
                                     slots={{row: DraggableRow}}
                                     sx={{
                                         cursor: "pointer",

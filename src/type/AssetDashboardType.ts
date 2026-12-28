@@ -37,6 +37,7 @@ export interface BrokerHoldingItem {
     curPrc: string;
     purAmt: number;
     quantity: number;
+    noQuote?: boolean; // 원화 시세가 없는 코인
 }
 
 export interface AssetGroupSummary {
@@ -61,4 +62,5 @@ export interface UnifiedHoldingItem {
     prftRt: string;
     possRt: string;
     brokerName: string;
+    noQuote?: boolean; // 원화 시세가 없는 코인
 }

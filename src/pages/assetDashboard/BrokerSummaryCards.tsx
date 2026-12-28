@@ -71,6 +71,7 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
 
                 let hasUpdate = false;
                 const updatedHoldings = state.holdings.map(h => {
+                    if (h.noQuote) return h;
                     const newPrc = curPrcMap.get(h.stkCd);
                     if (newPrc !== undefined && newPrc !== h.curPrc) {
                         hasUpdate = true;
@@ -86,7 +87,7 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
                 updatedHoldings.forEach(h => {
                     newEvltAmt += Math.round(Number(h.curPrc) * h.quantity);
                 });
-                const totalPurAmt = updatedHoldings.reduce((sum, h) => sum + h.purAmt, 0);
+                const totalPurAmt = updatedHoldings.reduce((sum, h) => h.noQuote ? sum : sum + h.purAmt, 0);
                 const newEvltPl = newEvltAmt - totalPurAmt;
                 const newPrftRt = totalPurAmt > 0 ? (newEvltPl / totalPurAmt * 100) : 0;
 
@@ -138,6 +139,7 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
                     const profitColor = evltPl > 0 ? 'error.main' : evltPl < 0 ? 'info.main' : 'text.primary';
                     const totalAsset = evltAmt + broker.cash;
                     const marketLabel = broker.market === 'STOCK' ? '주식' : '코인';
+                    const noQuoteCount = broker.holdings.filter(h => h.noQuote).length;
 
                     return (
                         <Grid key={index} size={{xs: 12, sm: 6, md: 4}}>
@@ -223,7 +225,7 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
                                     <Divider sx={{my: 1.5}}/>
 
                                     <Typography variant="caption" sx={{color: 'text.secondary'}}>
-                                        보유 종목 {broker.holdingCount}개
+                                        보유 종목 {broker.holdingCount}개{noQuoteCount > 0 && ` · 시세 없는 코인 ${noQuoteCount}개 제외`}
                                     </Typography>
                                 </CardContent>
                             </Card>

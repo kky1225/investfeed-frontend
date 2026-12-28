@@ -40,6 +40,7 @@ export interface ManualHolding {
     curPrc: string;
     fluRt: string;
     basePric: string;
+    noQuote?: boolean; // 원화 시세가 없는 코인
 }
 
 export interface CreateManualHoldingReq {

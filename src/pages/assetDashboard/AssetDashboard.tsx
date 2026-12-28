@@ -90,6 +90,7 @@ export default function AssetDashboard() {
                 totalCashKrw={data?.totalCashKrw ?? 0}
                 totalCashUsd={data?.totalCashUsd}
                 loading={loading}
+                noQuoteCount={data?.cryptoSummary.holdings.filter(h => h.noQuote).length}
             />
 
             {/* 실현손익 */}
