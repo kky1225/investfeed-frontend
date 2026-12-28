@@ -262,14 +262,16 @@ function QuoteHeader({q}: { q: StockQuotePayload }) {
     return (
         <Box>
             {q.market === 'US' ? (
-                // 미국 종목 상세와 같은 구성: 가격 / [정규장 등락] / [장 이름] 등락. 장 이름은 토스 연동 회원만 (2026-11-11),
-                // 정규장 줄은 애프터마켓부터 다음 데이마켓 전까지만 (2026-12-27)
+                // 미국 종목 상세와 같은 구성: 가격 / [정규장 등락] [장 이름] 등락. 장 이름은 토스 연동 회원만 (2026-11-11),
+                // 정규장 등락은 애프터마켓부터 다음 데이마켓 전까지만, 좁으면 장 단위로 줄바꿈 (2026-12-28)
                 <>
                     {priceText}
-                    <UsSessionChange label="정규장" amount={q.session?.regularChangeAmount} rate={q.session?.regularChangeRate}/>
-                    <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{mt: 0.25}}>
-                        {q.session && <Typography variant="body2" sx={{fontWeight: 600}}>{q.session.label}</Typography>}
-                        {change}
+                    <Stack direction="row" alignItems="center" columnGap={2} rowGap={0.5} flexWrap="wrap" sx={{mt: 0.25}}>
+                        <UsSessionChange label="정규장" amount={q.session?.regularChangeAmount} rate={q.session?.regularChangeRate}/>
+                        <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+                            {q.session && <Typography variant="body2" sx={{fontWeight: 600}}>{q.session.label}</Typography>}
+                            {change}
+                        </Stack>
                     </Stack>
                 </>
             ) : (

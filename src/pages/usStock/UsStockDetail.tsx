@@ -417,23 +417,25 @@ const UsStockDetail = () => {
                                 </Stack>
                                 {/*
                                   * [장 이름] 등락 금액 · 등락률 (2026-11-11). 장 이름은 토스 연동 회원만 — 실시간 등락률이 이미 그 장의 등락률이다.
-                                  * 애프터마켓부터 다음 데이마켓 전까지는 방금 끝난 정규장 등락을 윗줄에 함께 보여 준다 (2026-12-27)
+                                  * 애프터마켓부터 다음 데이마켓 전까지는 방금 끝난 정규장 등락을 앞에 나란히 보여 준다. 좁으면 장 단위로 줄바꿈 (2026-12-28)
                                   */}
-                                {!loading && result?.sessionBase && (
-                                    <UsSessionChange
-                                        label="정규장"
-                                        amount={result.sessionBase.regularChangeAmount}
-                                        rate={result.sessionBase.regularChangeRate}
-                                    />
-                                )}
-                                <Stack direction="row" sx={{alignItems: 'center', gap: 1, mt: 0.5}}>
+                                <Stack direction="row" sx={{alignItems: 'center', columnGap: 2, rowGap: 0.5, flexWrap: 'wrap', mt: 0.5}}>
                                     {!loading && result?.sessionBase && (
-                                        <Typography variant="body2" sx={{fontWeight: 600}}>{result.sessionBase.sessionLabel}</Typography>
+                                        <UsSessionChange
+                                            label="정규장"
+                                            amount={result.sessionBase.regularChangeAmount}
+                                            rate={result.sessionBase.regularChangeRate}
+                                        />
                                     )}
-                                    {loading ? <Skeleton width={80}/> : renderChangeAmount(chartData.changePrice, '달러')}
-                                    {loading
-                                        ? <Skeleton variant="rounded" width={60} height={24}/>
-                                        : <Chip size="small" color={color} label={trendValues[chartData.trend]} />}
+                                    <Stack direction="row" sx={{alignItems: 'center', gap: 1}}>
+                                        {!loading && result?.sessionBase && (
+                                            <Typography variant="body2" sx={{fontWeight: 600}}>{result.sessionBase.sessionLabel}</Typography>
+                                        )}
+                                        {loading ? <Skeleton width={80}/> : renderChangeAmount(chartData.changePrice, '달러')}
+                                        {loading
+                                            ? <Skeleton variant="rounded" width={60} height={24}/>
+                                            : <Chip size="small" color={color} label={trendValues[chartData.trend]} />}
+                                    </Stack>
                                 </Stack>
                             </Stack>
                         </CardContent>
