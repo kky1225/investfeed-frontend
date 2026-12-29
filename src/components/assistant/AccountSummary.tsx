@@ -33,6 +33,11 @@ export default function AccountSummary({account, groupLabel = '증권사별'}: {
                 <Typography sx={{fontSize: 20, fontWeight: 600, fontVariantNumeric: 'tabular-nums', mb: account.stats.length > 0 ? 1.25 : 0}}>
                     {account.total}
                 </Typography>
+                {account.note && (
+                    <Typography sx={{fontSize: 12, color: 'text.secondary', mt: account.stats.length > 0 ? -1 : 0, mb: account.stats.length > 0 ? 1.25 : 0}}>
+                        {account.note}
+                    </Typography>
+                )}
                 {account.stats.length > 0 && (
                     <>
                         <Divider sx={{mb: 1.25}}/>

@@ -17,7 +17,7 @@ import type {
 } from '../../../type/AssistantType';
 import type {RatioDirection, RebalancingSettingRes} from '../../../type/RebalancingType';
 import {goalTypeLabel} from '../../../type/GoalType';
-import {formatAlertPrice, renderChangeAmount} from '../../CustomRender';
+import {formatAlertPrice, formatCoinPrice, renderChangeAmount, renderCoinName} from '../../CustomRender';
 import AccountSummary from '../AccountSummary';
 import TickerBox from '../../TickerBox';
 import {stockCardTitle} from './cardText';
@@ -147,11 +147,13 @@ export function HoldingCard({p}: { p: HoldingPayload }) {
             {t.ticker && <TickerBox ticker={t.ticker} sx={{ml: 0.75}}/>}
         </>
     );
+    // 1원 미만 코인이 0 으로 보이지 않게 코인 화면과 같은 자릿수로 적는다
+    const unitPrice = (v: number | null) => (v !== null && p.market === 'CRYPTO' ? formatCoinPrice(v) : money(v, p.currency));
     return (
         // 상단은 종목 시세 카드와 같은 모양 (제목 = 종목명 링크 + 미국 티커 칸, 큰 현재가 · 등락 금액 · 등락률 칩). "보유" 접두는 뺐다 (2026-10-01)
         <CardFrame personal title={title} asOf={p.asOf}>
             <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
-                <Typography variant="h5" component="p">{money(p.curPrc, p.currency)}</Typography>
+                <Typography variant="h5" component="p">{unitPrice(p.curPrc)}</Typography>
                 {p.dayChange !== null && renderChangeAmount(p.dayChange, p.currency === 'USD' ? '달러' : '원')}
                 {rateChip(p.dayRate)}
             </Stack>
@@ -160,9 +162,9 @@ export function HoldingCard({p}: { p: HoldingPayload }) {
                     <Box key={b.broker} sx={{borderTop: '1px solid', borderColor: 'divider', pt: 1}}>
                         <Typography variant="body2" sx={{fontWeight: 600, mb: 0.75}}>{b.broker}</Typography>
                         <Box sx={{display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: 1}}>
-                            <Cell label="수익률">{rateChip(b.totalRate)}</Cell>
+                            <Cell label={b.purCurrency ? `수익률 (${b.purCurrency} 기준)` : '수익률'}>{rateChip(b.totalRate)}</Cell>
                             <Cell label="보유수량">{qtyText(b.qty)}</Cell>
-                            <Cell label="매입가">{money(b.purPrice, p.currency)}</Cell>
+                            <Cell label="매입가">{unitPrice(b.purPrice)}</Cell>
                             <Cell label="평가금액">{money(b.eval, p.currency)}</Cell>
                             <Cell label="평가손익">{amount(b.evalProfit, p.currency)}</Cell>
                         </Box>
@@ -391,7 +393,7 @@ export function RebalancingCard({p}: { p: RebalancingPayload }) {
                                 head={['종목명', '증권사', '현재 비중', '상한', '매도 제안(주)', '매도 제안(금액)']}
                                 leftCols={2}
                                 rows={s.overweightStocks.map((o) => [
-                                    o.stkNm,
+                                    renderCoinName(o.stkNm, o.estimated),
                                     o.brokerName,
                                     <Typography variant="body2" color="error.main" sx={{fontWeight: 600}}>{o.currentRatio}%</Typography>,
                                     `${o.maxRatio}%`,

@@ -8,7 +8,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Slider from '@mui/material/Slider';
-import {formatMac, renderChangeAmount, signedRate} from '../../CustomRender';
+import {formatCoinPrice, formatMac, renderChangeAmount, renderCoinName, signedRate} from '../../CustomRender';
 import MarkdownBlock from '../MarkdownBlock';
 import SummaryTiles, {MetricTiles, type MetricTile} from '../SummaryTiles';
 import SectionView from '../SectionView';
@@ -141,7 +141,7 @@ export function TradingRankCard({p, meta}: { p: TradingRankPayload; meta: Meta }
                         <Link component={RouterLink} to={s.link} underline="hover">{s.name}</Link>,
                         rateChip(s.changeRate),
                         // 코인은 1원 미만도 있어 코인 순위 화면처럼 소수까지 표기
-                        p.market === 'CRYPTO' ? (s.price === null ? '-' : `${s.price.toLocaleString()}원`) : price(s.price, p.currency),
+                        p.market === 'CRYPTO' ? (s.price === null ? '-' : `${formatCoinPrice(s.price)}원`) : price(s.price, p.currency),
                         value(s.value),
                     ])}
                 />}
@@ -623,11 +623,11 @@ export function WatchlistCard({p, meta}: { p: WatchlistPayload; meta: Meta }) {
                     head={['종목명', ...(crypto ? [] : ['거래소']), '등락률', '현재가']}
                     maxHeight={expanded ? 520 : undefined}
                     rows={shown.map((s) => [
-                        <Link component={RouterLink} to={s.link} underline="hover">{s.name}</Link>,
+                        s.link ? <Link component={RouterLink} to={s.link} underline="hover">{s.name}</Link> : renderCoinName(s.name, s.estimated, s.tradedAt),
                         ...(crypto ? [] : [s.market === 'US' ? (EXCHANGE_LABEL[s.exchange ?? ''] ?? s.exchange) : (s.exchange ?? '')]),
                         rateChip(s.changeRate),
                         // 코인은 1원 미만도 있어 코인 화면처럼 소수까지 표기
-                        crypto ? (s.price === null ? '-' : `${s.price.toLocaleString()}원`) : price(s.price, s.currency),
+                        crypto ? (s.price === null ? '-' : `${formatCoinPrice(s.price)}원`) : price(s.price, s.currency),
                     ])}
                 />}
             {p.items.length > FLOW_PREVIEW && (

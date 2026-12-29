@@ -49,6 +49,8 @@ export interface AccountBlock {
     total: string;
     stats: AccountStat[];
     brokers: AccountBroker[];
+    /** 총액 아래 안내: 추산해서 넣은 코인·합계에서 뺀 코인의 개수 (예전 메시지에는 없음) */
+    note?: string | null;
 }
 
 export interface MessageBody {
@@ -228,7 +230,8 @@ export interface HoldingPayload {
     curPrc: number | null; dayRate: number | null; dayChange: number | null;
     /** 카드 제목(상세형) — StockQuotePayload.title 과 같은 규칙 (예전 형식도 같음) */
     title?: string;
-    brokers: { broker: string; qty: number | null; purPrice: number | null; eval: number | null; evalProfit: number | null; totalRate: number | null }[];
+    /** purCurrency: BTC·USDT 로 산 코인의 매입 화폐. 있으면 totalRate 가 이 화폐 기준 */
+    brokers: { broker: string; qty: number | null; purPrice: number | null; eval: number | null; evalProfit: number | null; totalRate: number | null; purCurrency?: string | null }[];
 }
 
 export interface PnlPayload {
@@ -282,7 +285,10 @@ export interface WatchlistItemPayload {
     code: string; name: string; market: StockMarket;
     /** 국내 시장명(코스피 등) 또는 미국 거래소 코드(ND/NY/NA). 코인은 null */
     exchange: string | null;
-    link: string; currency: string; price: number | null; changeRate: number | null;
+    /** 원화 마켓에 없는 코인은 상세 화면이 없어 null */
+    link: string | null; currency: string; price: number | null; changeRate: number | null;
+    /** 원화로 추산한 코인과 그 코인의 마지막 거래 시각(epoch ms) */
+    estimated?: boolean; tradedAt?: number | null;
 }
 export interface WatchlistPayload {
     groupId: number; kind: WatchlistKind; groupName: string; link: string;
