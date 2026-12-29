@@ -84,6 +84,11 @@ export function formatAlertPrice(value: number, assetCode: string): string {
         : `${value.toLocaleString(undefined, {maximumFractionDigits: 8})}원`;
 }
 
+/** 코인 원화 가격 표기 (단위 없이). 1원 미만은 소수 8자리까지 적는다. 기본 표기는 셋째 자리까지라 0.00053 이 0.001 로 보인다 */
+export function formatCoinPrice(value: number): string {
+    return value.toLocaleString(undefined, {maximumFractionDigits: Math.abs(value) < 1 ? 8 : 3});
+}
+
 /** 미국 시가총액(키움 천 USD) 표기 — 미국 종목 상세·비서 시세 카드 공용 */
 export const formatMac = (macThousandUsd: number) => {
     const usd = macThousandUsd * 1_000;
@@ -92,7 +97,8 @@ export const formatMac = (macThousandUsd: number) => {
     return usd.toLocaleString() + ' 달러';
 };
 
-export function renderChangeAmount(value: string | number, unit: string = '원') {
+/** coin: 코인 한 개의 가격 등락일 때 true. 1원 미만도 소수 8자리까지 적는다 (손익 같은 금액에는 쓰지 않는다) */
+export function renderChangeAmount(value: string | number, unit: string = '원', coin: boolean = false) {
     const num = typeof value === 'string' ? Number(value) : value;
     const isUsd = unit === '달러';
 
@@ -102,7 +108,7 @@ export function renderChangeAmount(value: string | number, unit: string = '원')
 
     const formatted = isUsd
         ? Math.abs(num).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 4})
-        : Math.abs(num).toLocaleString();
+        : coin ? formatCoinPrice(Math.abs(num)) : Math.abs(num).toLocaleString();
     const color = num > 0 ? COLORS.up : COLORS.down;
     const sign = num > 0 ? '+' : '-';
 

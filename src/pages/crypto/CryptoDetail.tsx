@@ -16,7 +16,7 @@ import {fetchCryptoDetail, fetchCryptoStream} from "../../api/crypto/CryptoApi.t
 import {useRealtimeWebSocket} from "../detail/useRealtimeWebSocket.ts";
 import {CryptoChart, CryptoChartType, CryptoDetailReq, CryptoDetailRes} from "../../type/CryptoType.ts";
 import {useParams} from "react-router-dom";
-import {renderChangeAmount} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, renderChangeAmount} from "../../components/CustomRender.tsx";
 import IconButton from "@mui/material/IconButton";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import PriceTargetDialog from "../../components/PriceTargetDialog.tsx";
@@ -219,7 +219,7 @@ const CryptoDetail = () => {
             return {
                 id: cryptoInfo.market,
                 title: cryptoInfo.koreanName,
-                value: cryptoInfo.tradePrice.toLocaleString(),
+                value: formatCoinPrice(cryptoInfo.tradePrice),
                 changeRate: (cryptoInfo.signedChangeRate * 100).toFixed(2),
                 changePrice: cryptoInfo.signedChangePrice,
                 interval: today,
@@ -271,11 +271,11 @@ const CryptoDetail = () => {
         return [
             {
                 value: cryptoInfo.lowPrice,
-                label: <p>당일 최저가 <br />{cryptoInfo.lowPrice.toLocaleString()}</p>
+                label: <p>당일 최저가 <br />{formatCoinPrice(cryptoInfo.lowPrice)}</p>
             },
             {
                 value: cryptoInfo.highPrice,
-                label: <p>당일 최고가 <br />{cryptoInfo.highPrice.toLocaleString()}</p>
+                label: <p>당일 최고가 <br />{formatCoinPrice(cryptoInfo.highPrice)}</p>
             }
         ];
     }, [result]);
@@ -292,11 +292,11 @@ const CryptoDetail = () => {
         return [
             {
                 value: cryptoInfo.lowest52WeekPrice,
-                label: <p>52주 최저가 <br />{cryptoInfo.lowest52WeekPrice.toLocaleString()}</p>
+                label: <p>52주 최저가 <br />{formatCoinPrice(cryptoInfo.lowest52WeekPrice)}</p>
             },
             {
                 value: cryptoInfo.highest52WeekPrice,
-                label: <p>52주 최고가 <br />{cryptoInfo.highest52WeekPrice.toLocaleString()}</p>
+                label: <p>52주 최고가 <br />{formatCoinPrice(cryptoInfo.highest52WeekPrice)}</p>
             }
         ];
     }, [result]);
@@ -306,7 +306,7 @@ const CryptoDetail = () => {
         if (!livePrice) return baseChartData;
         return {
             ...baseChartData,
-            value: livePrice.tradePrice.toLocaleString(),
+            value: formatCoinPrice(livePrice.tradePrice),
             changeRate: (livePrice.signedChangeRate * 100).toFixed(2),
             changePrice: livePrice.signedChangePrice,
             trend: trendColor(livePrice.change),
@@ -417,7 +417,7 @@ const CryptoDetail = () => {
                                     <Typography variant="h4" component="p">
                                         {loading ? <Skeleton width={160}/> : chartData.value}
                                     </Typography>
-                                    {loading ? <Skeleton width={80}/> : renderChangeAmount(chartData.changePrice)}
+                                    {loading ? <Skeleton width={80}/> : renderChangeAmount(chartData.changePrice, '원', true)}
                                     {loading
                                         ? <Skeleton variant="rounded" width={60} height={24}/>
                                         : <Chip size="small" color={color} label={trendValues[chartData.trend]} />}
@@ -458,7 +458,7 @@ const CryptoDetail = () => {
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
                                     <Typography component="h3" variant="subtitle2" gutterBottom>
-                                        {loading ? <Skeleton width={100}/> : info.openingPrice.toLocaleString()}
+                                        {loading ? <Skeleton width={100}/> : formatCoinPrice(info.openingPrice)}
                                     </Typography>
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
@@ -468,7 +468,7 @@ const CryptoDetail = () => {
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
                                     <Typography component="h3" variant="subtitle2" gutterBottom>
-                                        {loading ? <Skeleton width={100}/> : info.tradePrice.toLocaleString()}
+                                        {loading ? <Skeleton width={100}/> : formatCoinPrice(info.tradePrice)}
                                     </Typography>
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
@@ -478,7 +478,7 @@ const CryptoDetail = () => {
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
                                     <Typography component="h3" variant="subtitle2" gutterBottom>
-                                        {loading ? <Skeleton width={100}/> : info.highPrice.toLocaleString()}
+                                        {loading ? <Skeleton width={100}/> : formatCoinPrice(info.highPrice)}
                                     </Typography>
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
@@ -488,7 +488,7 @@ const CryptoDetail = () => {
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
                                     <Typography component="h3" variant="subtitle2" gutterBottom>
-                                        {loading ? <Skeleton width={100}/> : info.lowPrice.toLocaleString()}
+                                        {loading ? <Skeleton width={100}/> : formatCoinPrice(info.lowPrice)}
                                     </Typography>
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
@@ -498,7 +498,7 @@ const CryptoDetail = () => {
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
                                     <Typography component="h3" variant="subtitle2" gutterBottom>
-                                        {loading ? <Skeleton width={100}/> : info.prevClosingPrice.toLocaleString()}
+                                        {loading ? <Skeleton width={100}/> : formatCoinPrice(info.prevClosingPrice)}
                                     </Typography>
                                 </Grid>
                                 <Grid size={{xs: 12, md: 3}}>
@@ -579,7 +579,7 @@ const CryptoDetail = () => {
                 assetType="CRYPTO"
                 assetCode={id ?? ""}
                 assetName={chartData.title}
-                // 머리의 현재가 표기(chartData.value)는 소수 3자리까지라 저가 코인이 0 이 되므로, 잘리지 않은 체결가를 넘긴다.
+                // 머리의 현재가 표기(chartData.value)는 쉼표가 들어가고 소수 자릿수를 줄인 글자라, 체결가를 그대로 넘긴다.
                 currentPrice={String(livePrice?.tradePrice ?? result?.cryptoInfo?.tradePrice ?? '')}
             />
         </Box>

@@ -151,7 +151,7 @@ export default function MultiViewPanel({
                 <Stack sx={{justifyContent: 'space-between'}}>
                     <Stack direction="row" sx={{alignContent: {xs: 'center', sm: 'flex-start'}, alignItems: 'center', gap: 1}}>
                         <Typography variant="h4" component="p">{summary.value}</Typography>
-                        {renderChangeAmount(summary.change, asset.type === 'US_STOCK' ? '달러' : '원')}
+                        {renderChangeAmount(summary.change, asset.type === 'US_STOCK' ? '달러' : '원', asset.type === 'CRYPTO')}
                         <Chip size="small" color={labelColors[summary.trend]} label={signedRate(summary.rate)}/>
                     </Stack>
                     <Typography variant="caption" sx={{color: 'text.secondary'}}>{summary.interval}</Typography>

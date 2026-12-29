@@ -12,6 +12,7 @@ import type {ApiResponse} from "../../type/AuthType.ts";
 import {
     fetchMultiViewCommodityDetail, fetchMultiViewCryptoDetail, fetchMultiViewStockChart, fetchMultiViewUsStockChart,
 } from "../../api/multiView/MultiViewApi.ts";
+import {formatCoinPrice} from "../../components/CustomRender.tsx";
 import {isMinuteChart} from "../detail/assetChart.ts";
 import {cryptoCandles, kiwoomCandles} from "../detail/chartCandles.ts";
 
@@ -163,7 +164,7 @@ export const summaryOf = (asset: SelectedAsset, data: MultiViewChartRes): MultiV
         if (!info) return null;
         return {
             title: info.koreanName ?? asset.name,
-            value: Number(info.tradePrice ?? 0).toLocaleString(),
+            value: formatCoinPrice(Number(info.tradePrice ?? 0)),
             rate: ((info.signedChangeRate ?? 0) * 100).toFixed(2),
             change: String(info.signedChangePrice ?? 0),
             interval: cryptoTimeLabel(info.tradeDateTimeKst),
@@ -190,7 +191,8 @@ export const withStream = (
     const price = Number(stream.value);
     return {
         ...summary,
-        value: asset.type === 'US_STOCK' ? usdFormat(price) : price.toLocaleString(),
+        value: asset.type === 'US_STOCK' ? usdFormat(price)
+            : asset.type === 'CRYPTO' ? formatCoinPrice(price) : price.toLocaleString(),
         rate: asset.type === 'US_STOCK' ? stream.fluRt.replace(/^\+/, '') : stream.fluRt,
         change: asset.type === 'US_STOCK' || asset.type === 'CRYPTO' ? String(Number(stream.predPre)) : stream.predPre,
         trend: stream.trend,

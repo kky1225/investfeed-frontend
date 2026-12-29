@@ -6,6 +6,7 @@ import CardContent from "@mui/material/CardContent";
 import Stack from "@mui/material/Stack";
 import Skeleton from "@mui/material/Skeleton";
 import CryptoLineChart, {CryptoLineChartProps} from "../../components/CryptoLineChart.tsx";
+import {formatCoinPrice} from "../../components/CustomRender.tsx";
 import FearGreedGauge from "../../components/FearGreedGauge.tsx";
 import FreshnessIndicator from "../../components/FreshnessIndicator.tsx";
 import {fetchCryptoList, fetchCryptoStream} from "../../api/crypto/CryptoApi.ts";
@@ -101,7 +102,7 @@ const CryptoList = () => {
             return {
                 market: item.market,
                 title: item.koreanName,
-                value: live?.value ?? item.tradePrice.toLocaleString(),
+                value: live?.value ?? formatCoinPrice(item.tradePrice),
                 changeRate: live?.changeRate ?? changeRatePercent,
                 changePrice: live?.changePrice ?? item.signedChangePrice,
                 trend: live?.trend ?? trendColor(item.change),
@@ -142,7 +143,7 @@ const CryptoList = () => {
         if (streamBufferRef.current.size === 0) return;
         streamBufferRef.current.forEach((ticker, market) => {
             updateIfNewer(market, {
-                value: ticker.tradePrice.toLocaleString(),
+                value: formatCoinPrice(ticker.tradePrice),
                 changeRate: (ticker.signedChangeRate * 100).toFixed(2),
                 changePrice: ticker.signedChangePrice,
                 trend: trendColor(ticker.change),
@@ -158,7 +159,7 @@ const CryptoList = () => {
         if (!result?.cryptoList) return;
         (result.cryptoList as CryptoListItem[]).forEach((item) => {
             updateIfNewer(item.market, {
-                value: item.tradePrice.toLocaleString(),
+                value: formatCoinPrice(item.tradePrice),
                 changeRate: (item.signedChangeRate * 100).toFixed(2),
                 changePrice: item.signedChangePrice,
                 trend: trendColor(item.change),

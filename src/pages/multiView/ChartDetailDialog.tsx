@@ -111,7 +111,7 @@ export default function ChartDetailDialog({open, onClose, assetType, code, name,
                     <Stack sx={{justifyContent: 'space-between', mb: 2}}>
                         <Stack direction="row" sx={{alignItems: 'center', gap: 1}}>
                             <Typography variant="h4" component="p">{summary.value}</Typography>
-                            {renderChangeAmount(summary.change, assetType === 'US_STOCK' ? '달러' : '원')}
+                            {renderChangeAmount(summary.change, assetType === 'US_STOCK' ? '달러' : '원', assetType === 'CRYPTO')}
                             <Chip size="small" color={labelColors[summary.trend]} label={signedRate(summary.rate)}/>
                         </Stack>
                         <Typography variant="caption" sx={{color: 'text.secondary'}}>{summary.interval}</Typography>

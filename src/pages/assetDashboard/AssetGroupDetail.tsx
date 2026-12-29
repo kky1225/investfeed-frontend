@@ -10,7 +10,7 @@ import Collapse from "@mui/material/Collapse";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import {DataGrid, GridColDef} from "@mui/x-data-grid";
-import {renderChip, renderTradeColor} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, renderChip, renderTradeColor} from "../../components/CustomRender.tsx";
 import CustomPieChart from "../../components/CustomPieChart.tsx";
 import BlindText from "../../components/BlindText.tsx";
 import {useBlindMode} from "../../context/BlindModeContext.tsx";
@@ -132,7 +132,7 @@ export default function AssetGroupDetail({group, summary}: AssetGroupDetailProps
     const columns: GridColDef[] = [
         {field: 'stkNm', headerName: group === 'stock' ? '종목명' : '코인명', flex: 1.5, minWidth: 150},
         {field: 'prftRt', headerName: '수익률', flex: 0.8, minWidth: 100, renderCell: (params) => renderChip(params.value as number)},
-        {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
+        {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{formatCoinPrice(Number(params.value))}</BlindText>},
         {field: 'evltAmt', headerName: '평가금액', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{params.value.toLocaleString()}</BlindText>},
         {field: 'evltPl', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{renderTradeColor(params.value)}</BlindText>},
         {field: 'purAmt', headerName: '매입금액', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{params.value.toLocaleString()}</BlindText>},

@@ -11,7 +11,7 @@ import {fetchCryptoRankList, fetchCryptoRankStream} from "../../api/crypto/Crypt
 import {CryptoRankItem} from "../../type/CryptoType.ts";
 import {requireOk} from "../../lib/apiResponse.ts";
 import {useNavigate} from "react-router-dom";
-import {renderChip} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, renderChip} from "../../components/CustomRender.tsx";
 
 interface CryptoRankRow {
     id: string;
@@ -68,7 +68,7 @@ const columns: GridColDef[] = [
         headerName: '현재가',
         flex: 1,
         minWidth: 120,
-        valueFormatter: (param: number) => Number(param).toLocaleString(),
+        valueFormatter: (param: number) => formatCoinPrice(Number(param)),
     },
     {
         field: 'accTradePrice24h',

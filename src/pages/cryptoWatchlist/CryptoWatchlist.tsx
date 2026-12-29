@@ -1,5 +1,5 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from "react";
-import {signedRate} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, signedRate} from "../../components/CustomRender.tsx";
 import {mergeLive} from "../../lib/streamOverlay.ts";
 import {openReconnectingSocket, type ReconnectingSocket} from "../../lib/reconnectingSocket.ts";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
@@ -550,7 +550,7 @@ const CryptoWatchlist = () => {
             flex: 1,
             minWidth: 100,
             valueFormatter: (param: number) =>
-                param ? param.toLocaleString() : "-",
+                param ? formatCoinPrice(param) : "-",
         },
         {
             field: "actions",

@@ -68,7 +68,7 @@ const CryptoLineChart = (
                         <Typography variant="h4" component="p">
                             {value}
                         </Typography>
-                        {renderChangeAmount(changePrice)}
+                        {renderChangeAmount(changePrice, '원', true)}
                         <Chip size="small" color={color} label={trendValues[trend]}/>
                     </Stack>
                     <Stack
