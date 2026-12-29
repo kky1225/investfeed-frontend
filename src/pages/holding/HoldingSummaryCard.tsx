@@ -28,11 +28,11 @@ interface HoldingSummaryCardProps {
     balanceUsdKrw?: string | null;
     editable?: boolean;
     loading?: boolean;
-    noQuoteCount?: number; // 시세가 없어 합계에서 뺀 코인 수
+    coinNote?: string; // 추산해서 넣거나 합계에서 뺀 코인 안내 (coinQuoteNote)
     onBalanceUpdate?: (balance: number) => void;
 }
 
-export default function HoldingSummaryCard({totPurAmt, totEvltAmt, totEvltPl, totPrftRt, dailyPl, balance, balanceLabel = '예수금', balanceUsd, balanceUsdLabel = '외화', balanceUsdKrw, editable, loading, noQuoteCount = 0, onBalanceUpdate}: HoldingSummaryCardProps) {
+export default function HoldingSummaryCard({totPurAmt, totEvltAmt, totEvltPl, totPrftRt, dailyPl, balance, balanceLabel = '예수금', balanceUsd, balanceUsdLabel = '외화', balanceUsdKrw, editable, loading, coinNote, onBalanceUpdate}: HoldingSummaryCardProps) {
     const profitColor = Number(totEvltPl) > 0 ? 'error.main' : Number(totEvltPl) < 0 ? 'info.main' : 'text.primary';
     const dailyPlColor = dailyPl ? (Number(dailyPl) > 0 ? 'error.main' : Number(dailyPl) < 0 ? 'info.main' : 'text.primary') : undefined;
     const [dialogOpen, setDialogOpen] = useState(false);
@@ -63,7 +63,7 @@ export default function HoldingSummaryCard({totPurAmt, totEvltAmt, totEvltPl, to
                 <CardContent>
                     {/* 상단: 평가금액 */}
                     <Typography variant="body2" sx={{color: 'text.secondary', mb: 0.5}}>
-                        총 평가금액{noQuoteCount > 0 && ` · 시세 없는 코인 ${noQuoteCount}개 제외`}
+                        총 평가금액{coinNote}
                     </Typography>
                     <Typography variant="h4" sx={{fontWeight: 700, mb: 2}}>
                         {loading ? <Skeleton width="40%"/> : <BlindText>{Number(totEvltAmt).toLocaleString()}원</BlindText>}

@@ -26,8 +26,8 @@ export const removeMyCryptoBroker = async (memberBrokerId: number): Promise<ApiR
 }
 
 // 수동 보유코인
-export const fetchCryptoManualHoldingList = async (memberBrokerId: number, config?: AxiosRequestConfig): Promise<ApiResponse<{holdings: ManualHolding[]; balance: number} | null>> => {
-    const res = await api.get<ApiResponse<{holdings: ManualHolding[]; balance: number} | null>>(`/crypto/holdings/manual/${memberBrokerId}`, config);
+export const fetchCryptoManualHoldingList = async (memberBrokerId: number, config?: AxiosRequestConfig): Promise<ApiResponse<{holdings: ManualHolding[]; balance: number; estimateEnabled?: boolean | null} | null>> => {
+    const res = await api.get<ApiResponse<{holdings: ManualHolding[]; balance: number; estimateEnabled?: boolean | null} | null>>(`/crypto/holdings/manual/${memberBrokerId}`, config);
     return res.data;
 }
 

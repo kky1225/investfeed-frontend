@@ -1,4 +1,5 @@
 import {useState} from "react";
+import {coinQuoteNote} from "../../lib/coinQuoteNote.ts";
 import {usePollingQuery} from "../../lib/pollingQuery.ts";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -90,7 +91,7 @@ export default function AssetDashboard() {
                 totalCashKrw={data?.totalCashKrw ?? 0}
                 totalCashUsd={data?.totalCashUsd}
                 loading={loading}
-                noQuoteCount={data?.cryptoSummary.holdings.filter(h => h.noQuote).length}
+                coinNote={coinQuoteNote(data?.cryptoSummary.holdings)}
             />
 
             {/* 실현손익 */}

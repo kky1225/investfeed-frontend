@@ -1,7 +1,7 @@
 import type {AxiosRequestConfig} from "axios";
 import api from "../../axios.ts";
 import type {ApiResponse} from "../../type/AuthType";
-import {HoldingStreamReq, CryptoHoldingListData} from "../../type/HoldingType.ts";
+import {HoldingStreamReq, CryptoHoldingListData, CryptoHoldingSettingReq} from "../../type/HoldingType.ts";
 import {HoldingReorderReq} from "../../type/BrokerType.ts";
 
 export const fetchCryptoHoldingList = async (config?: AxiosRequestConfig): Promise<ApiResponse<CryptoHoldingListData>> => {
@@ -11,6 +11,11 @@ export const fetchCryptoHoldingList = async (config?: AxiosRequestConfig): Promi
 
 export const fetchCryptoHoldingStream = async (req: HoldingStreamReq): Promise<ApiResponse<null>> => {
     const res = await api.post<ApiResponse<null>>(`/crypto/holdings/stream`, req);
+    return res.data;
+}
+
+export const saveCryptoHoldingSetting = async (req: CryptoHoldingSettingReq): Promise<ApiResponse<null>> => {
+    const res = await api.put<ApiResponse<null>>(`/crypto/holdings/settings`, req);
     return res.data;
 }
 

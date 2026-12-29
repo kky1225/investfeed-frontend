@@ -19,7 +19,9 @@ import CustomPieChart from "../../components/CustomPieChart.tsx";
 import type {HoldingReorderReq} from "../../type/BrokerType.ts";
 import {HoldingStock, CryptoHoldingListData} from "../../type/HoldingType.ts";
 import {fetchCryptoHoldingList, reorderCryptoApiHoldings} from "../../api/cryptoHolding/CryptoHoldingApi.ts";
-import {formatCoinPrice, renderChip, renderTradeColor} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, renderCoinName, renderCoinRate, renderTradeColor} from "../../components/CustomRender.tsx";
+import {coinQuoteNote} from "../../lib/coinQuoteNote.ts";
+import EstimateSwitch from "./EstimateSwitch.tsx";
 import BlindText from "../../components/BlindText.tsx";
 import HoldingSummaryCard from "../holding/HoldingSummaryCard.tsx";
 import {useCryptoHoldingStream} from "./useCryptoHoldingStream.ts";
@@ -90,7 +92,10 @@ const DraggableRow = React.forwardRef<HTMLDivElement, GridRowProps>((props, _ref
 // ─── CryptoHoldingList ──────────────────────────────────────────────────────
 
 const calcDailyPl = (stocks: HoldingStock[]) =>
-    stocks.reduce((sum, s) => sum + (Number(s.curPrc) - Number(s.predClosePric)) * Number(s.rmndQty), 0);
+    stocks.reduce((sum, s) => {
+        if (Number(s.predClosePric) <= 0) return sum;
+        return sum + (Number(s.curPrc) - Number(s.predClosePric)) * Number(s.rmndQty);
+    }, 0);
 
 const CryptoHoldingList = () => {
     const openCryptoDetail = useOpenCryptoDetail();
@@ -144,7 +149,9 @@ const CryptoHoldingList = () => {
             if (!buffer || stock.noQuote) return stock;
 
             const curPrc = buffer.curPrc ?? stock.curPrc;
-            const evltAmt = String(Number(curPrc) * Number(stock.rmndQty));
+            const evltAmt = String(Math.round(Number(curPrc) * Number(stock.rmndQty)));
+            // BTC·USDT 로 산 코인은 원화 원금이 없다. 수익률은 매입 화폐 기준이라 받은 값을 그대로 둔다
+            if (stock.purCurrency) return {...stock, curPrc, evltAmt};
             const evltvPrft = String(Number(evltAmt) - Number(stock.purAmt));
             const prftRtVal = Number(stock.purAmt) !== 0
                 ? Number(evltvPrft) / Number(stock.purAmt) * 100 : 0;
@@ -158,14 +165,16 @@ const CryptoHoldingList = () => {
     const totPurAmt = holdingData?.totPurAmt ?? "0";
     const balance = holdingData?.balance ?? "0";
     const totEvltAmt = useMemo(() => String(holdings.reduce((sum, s) => sum + Number(s.evltAmt), 0)), [holdings]);
-    const totEvltPl = useMemo(() => String(Number(totEvltAmt) - Number(totPurAmt)), [totEvltAmt, totPurAmt]);
+    // BTC·USDT 로 산 코인은 평가금액에만 있고 원금이 없어, 평가금액 합계에서 빼지 않고 손익만 더한다
+    const totEvltPl = useMemo(() => String(quotedHoldings.reduce((sum, s) => s.purCurrency ? sum : sum + Number(s.evltvPrft), 0)), [quotedHoldings]);
     const totPrftRt = useMemo(() => {
         const pur = Number(totPurAmt);
         return pur !== 0 ? (Number(totEvltPl) / pur * 100).toFixed(2) : "0";
     }, [totEvltPl, totPurAmt]);
-    const dailyPl = useMemo(() => String(calcDailyPl(holdings)), [holdings]);
+    const dailyPl = useMemo(() => String(Math.round(calcDailyPl(holdings))), [holdings]);
 
-    const markets = useMemo(() => fetchedHoldings.map(s => s.stkCd), [fetchedHoldings]);
+    // 원화 마켓에 없는 코인은 실시간 시세가 없어 뺀다
+    const markets = useMemo(() => fetchedHoldings.filter(s => !s.noQuote && !s.estimated).map(s => s.stkCd), [fetchedHoldings]);
     const stableMarkets = useMemo(() => markets, [markets.join(',')]);
 
     const handleStreamUpdate = useCallback((bufferMap: Map<string, CryptoHoldingBuffer>) => {
@@ -210,14 +219,14 @@ const CryptoHoldingList = () => {
             field: '__drag__', headerName: '', width: 40, sortable: false, disableColumnMenu: true,
             renderCell: () => <DragHandleCell/>,
         },
-        {field: 'stkNm', headerName: '코인명', flex: 1.5, minWidth: 150},
-        {field: 'prftRt', headerName: '수익률', flex: 0.8, minWidth: 100, renderCell: (params) => renderChip(params.value as number)},
+        {field: 'stkNm', headerName: '코인명', flex: 1.5, minWidth: holdings.some(h => h.estimated) ? 260 : 150, renderCell: (params) => renderCoinName(params.value, params.row.estimated, params.row.tradedAt)},
+        {field: 'prftRt', headerName: '수익률', flex: 0.8, minWidth: holdings.some(h => h.purCurrency) ? 160 : 100, renderCell: (params) => renderCoinRate(params.value, params.row.purCurrency)},
         {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{formatCoinPrice(Number(params.value))}</BlindText>},
         {field: 'rmndQty', headerName: '보유수량', flex: 0.8, minWidth: 80, renderCell: (params) => <BlindText>{params.value}</BlindText>},
-        {field: 'purPric', headerName: '매입가', flex: 1, minWidth: 100, valueFormatter: (value: string) => formatCoinPrice(Number(value))},
+        {field: 'purPric', headerName: '매입가', flex: 1, minWidth: 100, valueFormatter: (value: string, row) => row.purCurrency ? '-' : formatCoinPrice(Number(value))},
         {field: 'evltAmt', headerName: '평가금액', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
-        {field: 'evltvPrft', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{renderTradeColor(Number(params.value))}</BlindText>},
-        {field: 'purAmt', headerName: '매입금액', flex: 1, minWidth: 120, renderCell: (params) => <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
+        {field: 'evltvPrft', headerName: '평가손익', flex: 1, minWidth: 120, renderCell: (params) => params.row.noQuote || params.row.purCurrency ? '-' : <BlindText>{renderTradeColor(Number(params.value))}</BlindText>},
+        {field: 'purAmt', headerName: '매입금액', flex: 1, minWidth: 120, renderCell: (params) => params.row.purCurrency ? '-' : <BlindText>{Number(params.value).toLocaleString()}</BlindText>},
         {field: 'possRt', headerName: '비중', flex: 0.6, minWidth: 80, valueFormatter: (value: string, row) => row.noQuote ? '-' : `${value}%`},
     ];
 
@@ -234,6 +243,9 @@ const CryptoHoldingList = () => {
         prftRt: stock.prftRt,
         possRt: stock.possRt,
         noQuote: stock.noQuote,
+        estimated: stock.estimated,
+        tradedAt: stock.tradedAt,
+        purCurrency: stock.purCurrency,
     }));
 
     return (
@@ -246,7 +258,7 @@ const CryptoHoldingList = () => {
                 balance={balance}
                 dailyPl={dailyPl}
                 loading={loading}
-                noQuoteCount={holdings.length - quotedHoldings.length}
+                coinNote={coinQuoteNote(holdings)}
             />
 
             <Box sx={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2}}>
@@ -278,7 +290,8 @@ const CryptoHoldingList = () => {
                 </Box>
             </Collapse>
 
-            <Box sx={{display: 'flex', justifyContent: 'flex-end', mb: 1}}>
+            <Box sx={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, mb: 1}}>
+                {holdingData?.estimateEnabled != null && <EstimateSwitch enabled={holdingData.estimateEnabled}/>}
                 <Button
                     size="small"
                     endIcon={showList ? <KeyboardArrowUpIcon/> : <KeyboardArrowDownIcon/>}
@@ -296,7 +309,7 @@ const CryptoHoldingList = () => {
                         columns={columns}
                         onCellClick={(params) => {
                             if (params.field !== '__drag__') {
-                                openCryptoDetail(params.row.stkCd, params.row.noQuote);
+                                openCryptoDetail(params.row.stkCd, params.row.noQuote || params.row.estimated);
                             }
                         }}
                         getRowClassName={(params) =>

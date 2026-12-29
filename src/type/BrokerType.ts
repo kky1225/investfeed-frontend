@@ -41,6 +41,8 @@ export interface ManualHolding {
     fluRt: string;
     basePric: string;
     noQuote?: boolean; // 원화 시세가 없는 코인
+    estimated?: boolean; // 원화 마켓에 없어 BTC·USDT 마켓 가격으로 추산한 코인
+    tradedAt?: number | null; // 마지막 거래 시각(epoch ms). 추산한 코인만 값 존재
 }
 
 export interface CreateManualHoldingReq {

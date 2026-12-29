@@ -1,4 +1,6 @@
+import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
+import Typography from "@mui/material/Typography";
 import ArrowDropUpIcon from "@mui/icons-material/ArrowDropUp";
 import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
 import RemoveIcon from "@mui/icons-material/Remove";
@@ -87,6 +89,37 @@ export function formatAlertPrice(value: number, assetCode: string): string {
 /** 코인 원화 가격 표기 (단위 없이). 1원 미만은 소수 8자리까지 적는다. 기본 표기는 셋째 자리까지라 0.00053 이 0.001 로 보인다 */
 export function formatCoinPrice(value: number): string {
     return value.toLocaleString(undefined, {maximumFractionDigits: Math.abs(value) < 1 ? 8 : 3});
+}
+
+const TRADED_AT_FORMAT = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+/** 코인명. 원화 마켓에 없어 추산한 코인은 "추산"과 마지막 거래 시각(epoch ms)을 함께 적는다 */
+export function renderCoinName(name: string, estimated?: boolean, tradedAt?: number | null) {
+    if (!estimated) return <span title={name}>{name}</span>;
+
+    const part = Object.fromEntries((tradedAt ? TRADED_AT_FORMAT.formatToParts(tradedAt) : []).map(p => [p.type, p.value]));
+    const traded = tradedAt ? ` · ${part.year}/${part.month}/${part.day} ${part.hour}:${part.minute} 거래` : '';
+
+    return (
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.75, height: '100%', minWidth: 0}}>
+            <Box component="span" title={name} sx={{overflow: 'hidden', textOverflow: 'ellipsis'}}>{name}</Box>
+            <Chip label={`추산${traded}`} size="small" variant="outlined" sx={{flexShrink: 0}}/>
+        </Box>
+    );
+}
+
+/** 코인 수익률. BTC·USDT 로 산 코인은 그 화폐로 따진 수익률이라 기준을 함께 적는다 */
+export function renderCoinRate(rate: number | string, purCurrency?: string | null) {
+    if (!purCurrency || isNaN(Number(rate))) return renderChip(rate);
+
+    return (
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.75, height: '100%'}}>
+            {renderChip(rate)}
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>{purCurrency} 기준</Typography>
+        </Box>
+    );
 }
 
 /** 미국 시가총액(키움 천 USD) 표기 — 미국 종목 상세·비서 시세 카드 공용 */

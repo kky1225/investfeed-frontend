@@ -16,17 +16,17 @@ interface AssetSummaryCardProps {
     totalCashKrw: number;
     totalCashUsd?: string | null;
     loading?: boolean;
-    noQuoteCount?: number; // 시세가 없어 합계에서 뺀 코인 수
+    coinNote?: string; // 추산해서 넣거나 합계에서 뺀 코인 안내 (coinQuoteNote)
 }
 
-export default function AssetSummaryCard({totalAsset, totalEvltAmt, totalPurAmt, totalEvltPl, totalPrftRt, totalCashKrw, totalCashUsd, loading, noQuoteCount = 0}: AssetSummaryCardProps) {
+export default function AssetSummaryCard({totalAsset, totalEvltAmt, totalPurAmt, totalEvltPl, totalPrftRt, totalCashKrw, totalCashUsd, loading, coinNote}: AssetSummaryCardProps) {
     const profitColor = totalEvltPl > 0 ? 'error.main' : totalEvltPl < 0 ? 'info.main' : 'text.primary';
 
     return (
         <Card variant="outlined" sx={{mb: 3}}>
             <CardContent>
                 <Typography variant="body2" sx={{color: 'text.secondary', mb: 0.5}}>
-                    총 자산{noQuoteCount > 0 && ` · 시세 없는 코인 ${noQuoteCount}개 제외`}
+                    총 자산{coinNote}
                 </Typography>
                 <Typography variant="h4" sx={{fontWeight: 700, mb: 2}}>
                     {loading ? <Skeleton width="40%"/> : <BlindText>{totalAsset.toLocaleString()}원</BlindText>}

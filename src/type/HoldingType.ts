@@ -26,6 +26,9 @@ export interface HoldingStock {
     sessionLabel?: string | null, // 미국 데이·프리·애프터마켓 (토스 연동 회원만)
     regularClose?: number | null, // 장구분 등락률 기준 정규장 종가 (USD)
     noQuote?: boolean, // 원화 시세가 없는 코인. 가격 칸은 "-" 로 보여 주고 합계에서 뺀다
+    estimated?: boolean, // 원화 마켓에 없어 BTC·USDT 마켓 가격으로 추산한 코인
+    tradedAt?: number | null, // 마지막 거래 시각(epoch ms). 추산한 코인만 값 존재
+    purCurrency?: string | null, // BTC·USDT 로 산 코인의 매입 화폐. 원화 매입가·매입금액·손익은 "-" 이고 수익률은 이 화폐 기준
 }
 
 export interface HoldingStreamRes {
@@ -55,7 +58,12 @@ export type HoldingListData = {
     balanceUsd?: string | null;
     // 위 달러 현금의 원화 환산액. 총자산 합계에 더한다.
     balanceUsdKrw?: string | null;
+    estimateEnabled?: boolean | null; // 추산 금액 포함 설정. 코인 보유만 값 존재
 } | null;
+
+export interface CryptoHoldingSettingReq {
+    estimateEnabled: boolean;
+}
 
 export type CryptoHoldingListData = HoldingListData;
 

@@ -31,7 +31,9 @@ import {DndContext, DragEndEvent, PointerSensor, TouchSensor, useSensor, useSens
 import {arrayMove, SortableContext, useSortable, verticalListSortingStrategy} from "@dnd-kit/sortable";
 import {CSS} from "@dnd-kit/utilities";
 import CustomPieChart from "../../components/CustomPieChart.tsx";
-import {formatCoinPrice, renderChip, renderTradeColor} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, renderChip, renderCoinName, renderTradeColor} from "../../components/CustomRender.tsx";
+import {coinQuoteNote} from "../../lib/coinQuoteNote.ts";
+import EstimateSwitch from "./EstimateSwitch.tsx";
 import BlindText from "../../components/BlindText.tsx";
 import {fetchCryptoManualHoldingList, deleteCryptoManualHolding, reorderCryptoHoldings, updateCryptoBrokerBalance} from "../../api/cryptoBroker/CryptoBrokerApi.ts";
 import type {HoldingReorderReq, ManualHolding, MemberBroker, UpdateBalanceReq} from "../../type/BrokerType.ts";
@@ -144,6 +146,8 @@ const toHoldingStocks = (items: ManualHolding[], priceMap?: Map<string, string>)
             possRt: "0",
             predClosePric,
             noQuote: item.noQuote,
+            estimated: item.estimated,
+            tradedAt: item.tradedAt,
         };
     });
 
@@ -196,6 +200,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
     type ManualHoldingData = {
         holdings?: ManualHolding[];
         balance?: number | string;
+        estimateEnabled?: boolean | null; // 추산 금액 포함 설정
     } | null;
     const {data: holdingData, isLoading: loading} = useQuery<ManualHoldingData>({
         queryKey: ['cryptoManualHoldingList', broker.id],
@@ -250,7 +255,8 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
     }, [totEvltPl, totPurAmt]);
     const dailyPl = useMemo(() => String(Math.round(calcDailyPl(holdings))), [holdings]);
 
-    const markets = useMemo(() => manualHoldings.map(i => i.stkCd), [manualHoldings]);
+    // 원화 마켓에 없는 코인은 실시간 시세가 없어 뺀다
+    const markets = useMemo(() => manualHoldings.filter(i => !i.noQuote && !i.estimated).map(i => i.stkCd), [manualHoldings]);
     const stableMarkets = useMemo(() => markets, [markets.join(',')]);
 
     const handleStreamUpdate = useCallback((bufferMap: Map<string, CryptoHoldingBuffer>) => {
@@ -334,7 +340,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
             field: '__drag__', headerName: '', width: 40, sortable: false, disableColumnMenu: true,
             renderCell: () => <DragHandleCell/>,
         },
-        {field: 'stkNm', headerName: '코인명', flex: 1.5, minWidth: 150},
+        {field: 'stkNm', headerName: '코인명', flex: 1.5, minWidth: holdings.some(h => h.estimated) ? 260 : 150, renderCell: (params) => renderCoinName(params.value, params.row.estimated, params.row.tradedAt)},
         {field: 'prftRt', headerName: '수익률', flex: 0.8, minWidth: 100, renderCell: (params) => renderChip(params.value as number)},
         {field: 'curPrc', headerName: '현재가', flex: 1, minWidth: 100, renderCell: (params) => params.row.noQuote ? '-' : <BlindText>{formatCoinPrice(Number(params.value))}</BlindText>},
         {field: 'rmndQty', headerName: '보유수량', flex: 0.8, minWidth: 80, renderCell: (params) => <BlindText>{params.value}</BlindText>},
@@ -370,6 +376,8 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
         prftRt: stock.prftRt,
         possRt: stock.possRt,
         noQuote: stock.noQuote,
+        estimated: stock.estimated,
+        tradedAt: stock.tradedAt,
     }));
 
     return (
@@ -384,7 +392,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
                 onBalanceUpdate={handleBalanceUpdate}
                 dailyPl={dailyPl}
                 loading={loading}
-                noQuoteCount={holdings.length - quotedHoldings.length}
+                coinNote={coinQuoteNote(holdings)}
             />
 
             <Box sx={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2}}>
@@ -426,7 +434,8 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
                 </Box>
             </Collapse>
 
-            <Box sx={{display: 'flex', justifyContent: 'flex-end', mb: 1}}>
+            <Box sx={{display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1, mb: 1}}>
+                {holdingData?.estimateEnabled != null && <EstimateSwitch enabled={holdingData.estimateEnabled}/>}
                 <Button
                     size="small"
                     endIcon={showList ? <KeyboardArrowUpIcon/> : <KeyboardArrowDownIcon/>}
@@ -444,7 +453,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
                         columns={columns}
                         onCellClick={(params) => {
                             if (params.field !== 'actions' && params.field !== '__drag__') {
-                                openCryptoDetail(params.row.stkCd, params.row.noQuote);
+                                openCryptoDetail(params.row.stkCd, params.row.noQuote || params.row.estimated);
                             }
                         }}
                         getRowClassName={(params) =>

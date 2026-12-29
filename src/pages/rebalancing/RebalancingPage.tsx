@@ -28,6 +28,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import DialogContent from "@mui/material/DialogContent";
 import DialogActions from "@mui/material/DialogActions";
 import {DataGrid, type GridColDef} from "@mui/x-data-grid";
+import {renderCoinName} from "../../components/CustomRender.tsx";
 import BlindText from "../../components/BlindText.tsx";
 import BlindToggle from "../../components/BlindToggle.tsx";
 import {useBlindMode} from "../../context/BlindModeContext.tsx";
@@ -170,7 +171,7 @@ export default function RebalancingPage() {
     };
 
     const columns: GridColDef[] = [
-        {field: 'stkNm', headerName: '종목명', flex: 1, minWidth: 120},
+        {field: 'stkNm', headerName: '종목명', flex: 1, minWidth: 120, renderCell: (params) => renderCoinName(params.value, params.row.estimated)},
         {field: 'brokerName', headerName: '증권사', width: 100},
         {field: 'currentRatio', headerName: '현재 비중', width: 100, align: 'right', headerAlign: 'right',
             renderCell: (params) => <Typography variant="body2" color="error.main" sx={{fontWeight: 600}}>{params.value}%</Typography>},

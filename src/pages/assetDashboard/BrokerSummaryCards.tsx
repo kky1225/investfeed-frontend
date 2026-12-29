@@ -15,6 +15,7 @@ import type {HoldingBuffer} from "../../type/HoldingType.ts";
 import type {CryptoHoldingBuffer} from "../../type/CryptoType.ts";
 import {fetchAssetStockStream, fetchAssetCryptoStream} from "../../api/asset/AssetDashboardApi.ts";
 import BlindText from "../../components/BlindText.tsx";
+import {coinQuoteNote} from "../../lib/coinQuoteNote.ts";
 
 interface BrokerSummaryCardsProps {
     brokerSummaries: BrokerSummaryItem[];
@@ -28,19 +29,24 @@ interface BrokerState {
     prftRt: string;
 }
 
+const toBrokerStates = (brokerSummaries: BrokerSummaryItem[]) => new Map<string, BrokerState>(
+    brokerSummaries.map(b => [b.brokerName, {
+        holdings: b.holdings,
+        evltAmt: b.evltAmt,
+        evltPl: b.evltPl,
+        prftRt: b.prftRt,
+    }]),
+);
+
 export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: BrokerSummaryCardsProps) {
-    const [brokerStates, setBrokerStates] = useState<Map<string, BrokerState>>(() => {
-        const map = new Map<string, BrokerState>();
-        brokerSummaries.forEach(b => {
-            map.set(b.brokerName, {
-                holdings: b.holdings,
-                evltAmt: b.evltAmt,
-                evltPl: b.evltPl,
-                prftRt: b.prftRt,
-            });
-        });
-        return map;
-    });
+    const [brokerStates, setBrokerStates] = useState(() => toBrokerStates(brokerSummaries));
+    // 코인 거래소는 새로 조회한 값이 오면 맞춘다. 추산 코인은 실시간 시세가 없어 조회한 값으로만 바뀐다
+    // 주식은 조회와 실시간의 기준 거래소가 달라(KRX/통합) 실시간 가격을 되돌리지 않게 그대로 둔다
+    const [prevSummaries, setPrevSummaries] = useState(brokerSummaries);
+    if (brokerSummaries !== prevSummaries) {
+        setPrevSummaries(brokerSummaries);
+        setBrokerStates(prev => new Map([...prev, ...toBrokerStates(brokerSummaries.filter(b => b.market === 'CRYPTO'))]));
+    }
 
     // 전체 주식 종목 코드 합산
     const allStockCodes = useMemo(() => {
@@ -51,14 +57,12 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
         return codes;
     }, [brokerSummaries.map(b => b.holdings.map(h => h.stkCd).join(',')).join('|')]);
 
-    // 전체 코인 종목 코드 합산
-    const allCryptoCodes = useMemo(() => {
-        const codes: string[] = [];
-        brokerSummaries.filter(b => b.market === 'CRYPTO').forEach(b => {
-            b.holdings.forEach(h => codes.push(h.stkCd));
-        });
-        return codes;
-    }, [brokerSummaries.map(b => b.holdings.map(h => h.stkCd).join(',')).join('|')]);
+    // 전체 코인 종목 코드 합산. 원화 마켓에 없는 코인은 실시간 시세가 없어 뺀다
+    const cryptoCodeKey = brokerSummaries
+        .filter(b => b.market === 'CRYPTO')
+        .flatMap(b => b.holdings.filter(h => !h.noQuote && !h.estimated).map(h => h.stkCd))
+        .join(',');
+    const allCryptoCodes = useMemo(() => cryptoCodeKey ? cryptoCodeKey.split(',') : [], [cryptoCodeKey]);
 
     const updateBrokerStates = useCallback((curPrcMap: Map<string, string>) => {
         setBrokerStates(prev => {
@@ -87,8 +91,10 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
                 updatedHoldings.forEach(h => {
                     newEvltAmt += Math.round(Number(h.curPrc) * h.quantity);
                 });
-                const totalPurAmt = updatedHoldings.reduce((sum, h) => h.noQuote ? sum : sum + h.purAmt, 0);
-                const newEvltPl = newEvltAmt - totalPurAmt;
+                // BTC·USDT 로 산 코인은 원화 원금이 없어 평가금액에만 넣고 손익에서는 뺀다
+                const plHoldings = updatedHoldings.filter(h => !h.noQuote && !h.purCurrency);
+                const totalPurAmt = plHoldings.reduce((sum, h) => sum + h.purAmt, 0);
+                const newEvltPl = plHoldings.reduce((sum, h) => sum + Math.round(Number(h.curPrc) * h.quantity) - h.purAmt, 0);
                 const newPrftRt = totalPurAmt > 0 ? (newEvltPl / totalPurAmt * 100) : 0;
 
                 next.set(broker.brokerName, {
@@ -139,7 +145,6 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
                     const profitColor = evltPl > 0 ? 'error.main' : evltPl < 0 ? 'info.main' : 'text.primary';
                     const totalAsset = evltAmt + broker.cash;
                     const marketLabel = broker.market === 'STOCK' ? '주식' : '코인';
-                    const noQuoteCount = broker.holdings.filter(h => h.noQuote).length;
 
                     return (
                         <Grid key={index} size={{xs: 12, sm: 6, md: 4}}>
@@ -225,7 +230,7 @@ export default function BrokerSummaryCards({brokerSummaries, brokerPnlList}: Bro
                                     <Divider sx={{my: 1.5}}/>
 
                                     <Typography variant="caption" sx={{color: 'text.secondary'}}>
-                                        보유 종목 {broker.holdingCount}개{noQuoteCount > 0 && ` · 시세 없는 코인 ${noQuoteCount}개 제외`}
+                                        보유 종목 {broker.holdingCount}개{coinQuoteNote(broker.holdings)}
                                     </Typography>
                                 </CardContent>
                             </Card>

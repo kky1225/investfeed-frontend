@@ -48,6 +48,7 @@ export interface OverweightStockItem {
     evltAmt: number;
     sellQuantity: number;
     sellAmount: number;
+    estimated?: boolean; // 원화 마켓에 없어 추산한 가격으로 계산한 코인
 }
 
 export interface RebalancingStatusRes {

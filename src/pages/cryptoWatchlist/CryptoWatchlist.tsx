@@ -1,5 +1,5 @@
 import React, {createContext, useContext, useEffect, useMemo, useRef, useState} from "react";
-import {formatCoinPrice, signedRate} from "../../components/CustomRender.tsx";
+import {formatCoinPrice, renderCoinName, signedRate} from "../../components/CustomRender.tsx";
 import {mergeLive} from "../../lib/streamOverlay.ts";
 import {openReconnectingSocket, type ReconnectingSocket} from "../../lib/reconnectingSocket.ts";
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
@@ -530,7 +530,13 @@ const CryptoWatchlist = () => {
             disableColumnMenu: true,
             renderCell: () => <DragHandleCell/>,
         },
-        {field: "koreanName", headerName: "코인명", flex: 1.5, minWidth: 140},
+        {
+            field: "koreanName",
+            headerName: "코인명",
+            flex: 1.5,
+            minWidth: items.some(i => i.estimated) ? 260 : 140,
+            renderCell: (params) => renderCoinName(params.value, params.row.estimated, params.row.tradedAt),
+        },
         {
             field: "signedChangeRate",
             headerName: "등락률",
@@ -580,6 +586,8 @@ const CryptoWatchlist = () => {
             tradePrice: live?.tradePrice ?? item.tradePrice,
             signedChangeRate: live?.signedChangeRate ?? item.signedChangeRate,
             change: live?.change ?? item.change,
+            estimated: item.estimated,
+            tradedAt: item.tradedAt,
         };
     }), [items, liveOverlay]);
 
@@ -756,7 +764,7 @@ const CryptoWatchlist = () => {
                                     disableColumnResize
                                     density="compact"
                                     loading={itemsLoading}
-                                    onRowClick={(params) => openCryptoDetail(params.row.market, params.row.tradePrice == null)}
+                                    onRowClick={(params) => openCryptoDetail(params.row.market, params.row.tradePrice == null || params.row.estimated)}
                                     slots={{row: DraggableRow}}
                                     sx={{
                                         cursor: "pointer",
