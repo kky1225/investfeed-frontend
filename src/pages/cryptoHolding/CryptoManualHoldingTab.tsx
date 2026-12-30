@@ -146,6 +146,7 @@ const toHoldingStocks = (items: ManualHolding[], priceMap?: Map<string, string>)
             possRt: "0",
             predClosePric,
             noQuote: item.noQuote,
+            noMarket: item.noMarket,
             estimated: item.estimated,
             tradedAt: item.tradedAt,
         };
@@ -376,6 +377,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
         prftRt: stock.prftRt,
         possRt: stock.possRt,
         noQuote: stock.noQuote,
+        noMarket: stock.noMarket,
         estimated: stock.estimated,
         tradedAt: stock.tradedAt,
     }));
@@ -453,7 +455,7 @@ export default function CryptoManualHoldingTab({broker}: CryptoManualHoldingTabP
                         columns={columns}
                         onCellClick={(params) => {
                             if (params.field !== 'actions' && params.field !== '__drag__') {
-                                openCryptoDetail(params.row.stkCd, params.row.noQuote || params.row.estimated);
+                                openCryptoDetail(params.row.stkCd, params.row.noMarket);
                             }
                         }}
                         getRowClassName={(params) =>

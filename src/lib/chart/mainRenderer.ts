@@ -1,6 +1,6 @@
 import {Candle, ChartStyle, ChartType, PriceLine, SeriesStroke, TimeUnit} from "./types.ts";import {Series} from "./indicators.ts";
 import {
-    createLinearScale, createLogScale, decimalsOf, formatPercent, formatPrice, formatVolume, logTicks, niceTicks,
+    createLinearScale, createLogScale, decimalsOf, formatPercent, formatPrice, formatVolume, logTicks, MIN_PRICE_STEP, niceTicks,
 } from "./scale.ts";
 import {SessionDay, sessionBreaks, timeTicks} from "./timeAxis.ts";
 import {ComparisonLine, scaleComparison} from "./comparison.ts";
@@ -161,7 +161,7 @@ const drawPriceAxis = (frame: Frame): number => {
     const percentTicks = percentBase ? niceTicks(toPercent(priceMin), toPercent(priceMax), maxCount) : null;
     const priceTicks = percentTicks
         ? {values: percentTicks.values.map(percent => percentBase! * (1 + percent / 100)), decimals: 0}
-        : frame.logScale ? logTicks(priceMin, priceMax, maxCount) : niceTicks(priceMin, priceMax, maxCount);
+        : frame.logScale ? logTicks(priceMin, priceMax, maxCount) : niceTicks(priceMin, priceMax, maxCount, MIN_PRICE_STEP);
     const labelOf = (value: number) => percentTicks
         ? formatPercent(toPercent(value), percentTicks.decimals)
         : formatPrice(value, priceTicks.decimals);

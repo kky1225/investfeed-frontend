@@ -80,11 +80,12 @@ export interface CryptoHoldingBuffer {
     curPrc?: string;
 }
 
+/** 가격은 모두 market 의 거래 화폐(KRW·BTC·USDT) 단위 */
 export interface CryptoDetailInfo {
-    market: string | null,
+    market: string | null,      // 실제로 조회한 마켓. 원화 마켓에 없는 코인은 요청한 KRW-XXX 대신 BTC-XXX·USDT-XXX
     koreanName: string | null,
     englishName: string | null,
-    tradePrice: number,
+    tradePrice: number | null,  // null 이면 어느 마켓에도 없는 코인
     openingPrice: number,
     highPrice: number,
     lowPrice: number,
@@ -99,6 +100,7 @@ export interface CryptoDetailInfo {
     lowest52WeekPrice: number,
     lowest52WeekDate: string | null,
     tradeDateTimeKst: string,
+    krwRate?: number | null,    // 거래 화폐 1개의 원화 가격 (원화 추산용). BTC·USDT 마켓만 값 존재
 }
 
 export interface FearGreedRes {

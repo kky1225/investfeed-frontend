@@ -35,8 +35,11 @@ export interface Ticks {
     decimals: number,   // 눈금 간격에 맞는 소수 자릿수
 }
 
-/** min~max 안에서 1·2·5 배수 간격의 보기 좋은 눈금을 최대 maxCount 개 안팎으로 만든다. */
-export const niceTicks = (min: number, max: number, maxCount: number): Ticks => {
+/** 가격 눈금의 최소 간격. 가격은 소수 8자리까지라 그보다 촘촘한 눈금은 없는 가격이 된다 (0.00000001 BTC 코인 등) */
+export const MIN_PRICE_STEP = 1e-8;
+
+/** min~max 안에서 1·2·5 배수 간격의 보기 좋은 눈금을 최대 maxCount 개 안팎으로 만든다. minStep: 간격의 하한 */
+export const niceTicks = (min: number, max: number, maxCount: number, minStep = 0): Ticks => {
     const range = max - min;
     if (!(range > 0) || maxCount < 1) return {values: [], decimals: 0};
 
@@ -44,8 +47,10 @@ export const niceTicks = (min: number, max: number, maxCount: number): Ticks => 
     // (범위 ÷ maxCount 를 올림하면 5 를 조금 넘는 값이 10 으로 뛰어 눈금이 절반으로 줄어든다.)
     const magnitude = 10 ** Math.floor(Math.log10(range / maxCount));
     const countOf = (candidate: number) => Math.floor(max / candidate) - Math.ceil(min / candidate) + 1;
-    const step = [1, 2, 5, 10].map(multiple => multiple * magnitude).find(candidate => countOf(candidate) <= maxCount)
-        ?? magnitude * 10;
+    const step = Math.max(
+        minStep,
+        [1, 2, 5, 10].map(multiple => multiple * magnitude).find(candidate => countOf(candidate) <= maxCount) ?? magnitude * 10,
+    );
     const decimals = Math.max(0, -Math.floor(Math.log10(step)));
 
     const first = Math.ceil(min / step);
@@ -74,7 +79,7 @@ export const logTicks = (min: number, max: number, maxCount: number): Ticks => {
             if (value >= min && value <= max) values.push(value);
         });
     }
-    if (values.length < MIN_LOG_TICKS) return niceTicks(min, max, maxCount);
+    if (values.length < MIN_LOG_TICKS) return niceTicks(min, max, maxCount, MIN_PRICE_STEP);
     return {values, decimals: Math.max(0, -Math.floor(Math.log10(values[0])))};
 };
 
@@ -105,7 +110,10 @@ const MAX_PRICE_DECIMALS = 8;
 export const decimalsOf = (value: number): number => {
     for (let decimals = 0; decimals < MAX_PRICE_DECIMALS; decimals++) {
         const scaled = value * 10 ** decimals;
-        if (Math.abs(scaled - Math.round(scaled)) < 1e-7) return decimals;
+        const rounded = Math.round(scaled);
+        // 0.00000001 처럼 아주 작은 값은 0 과의 차이도 오차 범위 안이라, 0 으로 반올림되면 자릿수를 더 늘린다.
+        if (rounded === 0 && value !== 0) continue;
+        if (Math.abs(scaled - rounded) < 1e-7) return decimals;
     }
     return MAX_PRICE_DECIMALS;
 };

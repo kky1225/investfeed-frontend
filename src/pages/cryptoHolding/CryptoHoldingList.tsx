@@ -243,6 +243,7 @@ const CryptoHoldingList = () => {
         prftRt: stock.prftRt,
         possRt: stock.possRt,
         noQuote: stock.noQuote,
+        noMarket: stock.noMarket,
         estimated: stock.estimated,
         tradedAt: stock.tradedAt,
         purCurrency: stock.purCurrency,
@@ -309,7 +310,7 @@ const CryptoHoldingList = () => {
                         columns={columns}
                         onCellClick={(params) => {
                             if (params.field !== '__drag__') {
-                                openCryptoDetail(params.row.stkCd, params.row.noQuote || params.row.estimated);
+                                openCryptoDetail(params.row.stkCd, params.row.noMarket);
                             }
                         }}
                         getRowClassName={(params) =>

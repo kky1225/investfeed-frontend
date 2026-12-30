@@ -285,7 +285,7 @@ export interface WatchlistItemPayload {
     code: string; name: string; market: StockMarket;
     /** 국내 시장명(코스피 등) 또는 미국 거래소 코드(ND/NY/NA). 코인은 null */
     exchange: string | null;
-    /** 원화 마켓에 없는 코인은 상세 화면이 없어 null */
+    /** 업비트 어느 마켓에도 없는 코인은 상세 화면이 없어 null */
     link: string | null; currency: string; price: number | null; changeRate: number | null;
     /** 원화로 추산한 코인과 그 코인의 마지막 거래 시각(epoch ms) */
     estimated?: boolean; tradedAt?: number | null;

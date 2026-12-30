@@ -26,6 +26,7 @@ export interface HoldingStock {
     sessionLabel?: string | null, // 미국 데이·프리·애프터마켓 (토스 연동 회원만)
     regularClose?: number | null, // 장구분 등락률 기준 정규장 종가 (USD)
     noQuote?: boolean, // 원화 시세가 없는 코인. 가격 칸은 "-" 로 보여 주고 합계에서 뺀다
+    noMarket?: boolean, // 어느 마켓에도 없어 상세 화면을 열 수 없는 코인. 추산을 꺼서 시세가 없는 코인은 false
     estimated?: boolean, // 원화 마켓에 없어 BTC·USDT 마켓 가격으로 추산한 코인
     tradedAt?: number | null, // 마지막 거래 시각(epoch ms). 추산한 코인만 값 존재
     purCurrency?: string | null, // BTC·USDT 로 산 코인의 매입 화폐. 원화 매입가·매입금액·손익은 "-" 이고 수익률은 이 화폐 기준

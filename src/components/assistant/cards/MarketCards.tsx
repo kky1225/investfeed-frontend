@@ -623,7 +623,9 @@ export function WatchlistCard({p, meta}: { p: WatchlistPayload; meta: Meta }) {
                     head={['종목명', ...(crypto ? [] : ['거래소']), '등락률', '현재가']}
                     maxHeight={expanded ? 520 : undefined}
                     rows={shown.map((s) => [
-                        s.link ? <Link component={RouterLink} to={s.link} underline="hover">{s.name}</Link> : renderCoinName(s.name, s.estimated, s.tradedAt),
+                        s.link
+                            ? <Link component={RouterLink} to={s.link} underline="hover">{renderCoinName(s.name, s.estimated, s.tradedAt)}</Link>
+                            : renderCoinName(s.name, s.estimated, s.tradedAt),
                         ...(crypto ? [] : [s.market === 'US' ? (EXCHANGE_LABEL[s.exchange ?? ''] ?? s.exchange) : (s.exchange ?? '')]),
                         rateChip(s.changeRate),
                         // 코인은 1원 미만도 있어 코인 화면처럼 소수까지 표기

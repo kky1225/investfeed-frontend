@@ -91,6 +91,12 @@ export function formatCoinPrice(value: number): string {
     return value.toLocaleString(undefined, {maximumFractionDigits: Math.abs(value) < 1 ? 8 : 3});
 }
 
+/** 코인의 거래 화폐(KRW·BTC·USDT) 단위 가격 표기. 원화는 단위 없이 적고, BTC·USDT 는 화폐 이름을 붙인다. BTC 는 업비트처럼 늘 소수 8자리 */
+export function formatMarketPrice(value: number, currency: string): string {
+    if (currency === 'KRW') return formatCoinPrice(value);
+    return `${value.toLocaleString(undefined, {minimumFractionDigits: currency === 'BTC' ? 8 : 0, maximumFractionDigits: 8})} ${currency}`;
+}
+
 const TRADED_AT_FORMAT = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });

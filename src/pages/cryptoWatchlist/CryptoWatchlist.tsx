@@ -764,7 +764,7 @@ const CryptoWatchlist = () => {
                                     disableColumnResize
                                     density="compact"
                                     loading={itemsLoading}
-                                    onRowClick={(params) => openCryptoDetail(params.row.market, params.row.tradePrice == null || params.row.estimated)}
+                                    onRowClick={(params) => openCryptoDetail(params.row.market, params.row.tradePrice == null)}
                                     slots={{row: DraggableRow}}
                                     sx={{
                                         cursor: "pointer",
