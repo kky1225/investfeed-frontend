@@ -15,12 +15,8 @@ import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import {fetchCryptoSearch} from "../../api/crypto/CryptoApi.ts";
 import {createCryptoManualHolding} from "../../api/cryptoBroker/CryptoBrokerApi.ts";
-
-interface CryptoSearchItem {
-    market: string;
-    koreanName: string;
-    englishName: string;
-}
+import {COIN_HOLDING_DECIMALS, formatPriceInput, sanitizePriceInput} from "../../lib/priceInput.ts";
+import type {CryptoSearchItem} from "../../type/CryptoType.ts";
 
 interface AddCryptoManualHoldingDialogProps {
     open: boolean;
@@ -41,11 +37,12 @@ export default function AddCryptoManualHoldingDialog({open, onClose, brokerId, o
     const [formErrors, setFormErrors] = useState<{stkCd?: string; purPrice?: string; quantity?: string; purAmt?: string}>({});
     const searchTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-    // purAmt = override 가 있으면 그 값, 없으면 purPrice * quantity 자동 계산
+    // purAmt = override 가 있으면 그 값, 없으면 purPrice * quantity 자동 계산 (원 단위 반올림)
     const purAmt = useMemo<string>(() => {
         if (purAmtOverride !== null) return purAmtOverride;
-        if (purPrice && quantity) return String(Number(purPrice) * Number(quantity));
-        return "";
+        const amount = Math.round(Number(purPrice) * Number(quantity));
+        // 소수점만 친 상태(".")는 숫자가 아니라서 비워 둔다
+        return purPrice && quantity && Number.isFinite(amount) ? String(amount) : "";
     }, [purAmtOverride, purPrice, quantity]);
 
     const handleClose = () => {
@@ -103,8 +100,8 @@ export default function AddCryptoManualHoldingDialog({open, onClose, brokerId, o
     const handleSubmit = () => {
         const errors: {stkCd?: string; purPrice?: string; quantity?: string; purAmt?: string} = {};
         if (!selectedCrypto) errors.stkCd = "코인을 선택해주세요.";
-        if (!purPrice || Number(purPrice) <= 0) errors.purPrice = "매수단가를 입력해주세요.";
-        if (!quantity || Number(quantity) <= 0) errors.quantity = "수량을 입력해주세요.";
+        if (!(Number(purPrice) > 0)) errors.purPrice = "매수단가를 입력해주세요.";
+        if (!(Number(quantity) > 0)) errors.quantity = "수량을 입력해주세요.";
         if (!purAmt || Number(purAmt) <= 0) errors.purAmt = "투자원금을 입력해주세요.";
         if (Object.keys(errors).length > 0) {
             setFormErrors(errors);
@@ -130,7 +127,7 @@ export default function AddCryptoManualHoldingDialog({open, onClose, brokerId, o
                     <Autocomplete
                         size="small"
                         options={searchResults}
-                        getOptionLabel={(option) => `${option.koreanName} (${option.market})`}
+                        getOptionLabel={(option) => `${option.koreanName} (${option.tradeMarket})`}
                         filterOptions={(x) => x}
                         loading={searchLoading}
                         value={selectedCrypto}
@@ -150,7 +147,7 @@ export default function AddCryptoManualHoldingDialog({open, onClose, brokerId, o
                                 <Stack direction="row" sx={{width: "100%", justifyContent: "space-between", alignItems: "center", gap: 1}}>
                                     <Box>
                                         <Typography variant="body2">{option.koreanName}</Typography>
-                                        <Typography variant="caption" color="text.secondary">{option.market}</Typography>
+                                        <Typography variant="caption" color="text.secondary">{option.tradeMarket}</Typography>
                                     </Box>
                                     <Typography variant="caption" color="text.secondary" sx={{flexShrink: 0}}>
                                         {option.englishName}
@@ -182,27 +179,26 @@ export default function AddCryptoManualHoldingDialog({open, onClose, brokerId, o
                     <TextField
                         label="매수단가" required
                         size="small"
-                        value={purPrice ? Number(purPrice).toLocaleString() : ''}
+                        value={formatPriceInput(purPrice)}
                         onChange={e => {
-                            setPurPrice(e.target.value.replace(/,/g, '').replace(/[^0-9]/g, ''));
+                            setPurPrice(sanitizePriceInput(e.target.value, COIN_HOLDING_DECIMALS));
                             setPurAmtOverride(null);
                             if (formErrors.purPrice) setFormErrors(prev => ({...prev, purPrice: undefined}));
                         }}
                         error={!!formErrors.purPrice} helperText={formErrors.purPrice}
-                        slotProps={{htmlInput: {inputMode: 'numeric'}}}
+                        slotProps={{htmlInput: {inputMode: 'decimal'}}}
                     />
                     <TextField
                         label="수량" required
-                        type="number"
                         size="small"
-                        value={quantity}
+                        value={formatPriceInput(quantity)}
                         onChange={e => {
-                            setQuantity(e.target.value);
+                            setQuantity(sanitizePriceInput(e.target.value, COIN_HOLDING_DECIMALS));
                             setPurAmtOverride(null);
                             if (formErrors.quantity) setFormErrors(prev => ({...prev, quantity: undefined}));
                         }}
                         error={!!formErrors.quantity} helperText={formErrors.quantity}
-                        slotProps={{htmlInput: {min: 0, step: "any"}}}
+                        slotProps={{htmlInput: {inputMode: 'decimal'}}}
                     />
                     <TextField
                         label="투자원금" required

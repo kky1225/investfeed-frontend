@@ -18,14 +18,7 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {createPriceTarget, fetchPriceTargets, deletePriceTarget} from "../api/notification/NotificationApi.ts";
 import type {AssetType, PriceTarget, PriceTargetCreateReq} from "../type/NotificationType.ts";
 import {formatAlertPrice} from "./CustomRender.tsx";
-import {plainPrice, sanitizePriceInput, USD_TARGET_DECIMALS} from "../lib/priceInput.ts";
-
-/** 입력 중 표기: 정수부만 콤마, 소수부는 친 그대로 ("1,234." · "250.5") */
-const formatInput = (raw: string) => {
-    const [int, frac] = raw.split('.');
-    const intText = int ? Number(int).toLocaleString() : (frac !== undefined ? '0' : '');
-    return frac !== undefined ? `${intText}.${frac}` : intText;
-};
+import {formatPriceInput, plainPrice, sanitizePriceInput, USD_TARGET_DECIMALS} from "../lib/priceInput.ts";
 
 interface PriceTargetDialogProps {
     open: boolean;
@@ -146,7 +139,7 @@ export default function PriceTargetDialog({
                         autoFocus required
                         label={usd ? "목표가 (달러)" : "목표가 (원)"}
                         size="small"
-                        value={formatInput(targetPrice)}
+                        value={formatPriceInput(targetPrice)}
                         onChange={e => {
                             setTargetPrice(sanitizePriceInput(e.target.value, decimals));
                             if (targetPriceError) setTargetPriceError("");
