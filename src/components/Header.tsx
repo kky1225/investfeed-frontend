@@ -17,6 +17,7 @@ import Chip from '@mui/material/Chip';
 import {fetchStockSearch} from '../api/stock/StockApi.ts';
 import {fetchCryptoSearch} from '../api/crypto/CryptoApi.ts';
 import {fetchUsStockSearch} from '../api/usStock/UsStockApi.ts';
+import type {CryptoSearchItem} from '../type/CryptoType.ts';
 import {useNavigate} from 'react-router-dom';
 import PageWidthSelect from './PageWidthSelect.tsx';
 import {useNotification} from '../context/NotificationContext';
@@ -29,6 +30,7 @@ const HEADER_ACTIONS_SX = {gap: 1, alignItems: 'center'};
 
 interface SearchItem {
     code: string;
+    displayCode?: string; // 목록에 보일 코드. 없으면 code (코인은 실제로 거래되는 마켓)
     name: string;
     marketName: string;
     category: '주식' | '미국' | '코인';
@@ -80,8 +82,9 @@ export default function Header() {
                     stexTp: s.stexTp,
                 }));
 
-                const cryptoResults: SearchItem[] = (cryptoData.result ?? []).map((c: { market: string; koreanName: string; englishName: string }) => ({
+                const cryptoResults: SearchItem[] = (cryptoData.result ?? []).map((c: CryptoSearchItem) => ({
                     code: c.market,
+                    displayCode: c.tradeMarket,
                     name: c.koreanName,
                     marketName: 'Upbit',
                     category: '코인' as const,
@@ -126,7 +129,7 @@ export default function Header() {
             <NavbarBreadcrumbs/>
             <Autocomplete
                 options={searchResults}
-                getOptionLabel={(option) => option.name === option.code ? option.code : `${option.name} (${option.code})`}
+                getOptionLabel={(option) => option.name === option.code ? option.code : `${option.name} (${option.displayCode ?? option.code})`}
                 filterOptions={(x) => x}
                 loading={searchLoading}
                 inputValue={searchKeyword}
@@ -152,7 +155,7 @@ export default function Header() {
                                 <Box>
                                     <Typography variant="body2">{option.name}</Typography>
                                     {option.name !== option.code && (
-                                        <Typography variant="caption" color="text.secondary">{option.code}</Typography>
+                                        <Typography variant="caption" color="text.secondary">{option.displayCode ?? option.code}</Typography>
                                     )}
                                 </Box>
                             </Stack>

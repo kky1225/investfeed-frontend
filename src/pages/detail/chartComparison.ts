@@ -8,7 +8,7 @@ import {fetchUsStockDetail, fetchUsStockSearch} from "../../api/usStock/UsStockA
 import {fetchCryptoDetail, fetchCryptoSearch} from "../../api/crypto/CryptoApi.ts";
 import type {StockCandleRes, StockChartType} from "../../type/StockType.ts";
 import type {UsStockChartType, UsStockDetailRes} from "../../type/UsStockType.ts";
-import type {CryptoChartType, CryptoDetailRes} from "../../type/CryptoType.ts";
+import type {CryptoChartType, CryptoDetailRes, CryptoSearchItem} from "../../type/CryptoType.ts";
 import {fetchIndexDetail, fetchIndexList} from "../../api/index/IndexApi.ts";
 import type {IndexChartType, IndexDetailRes, IndexListRes} from "../../type/IndexType.ts";
 import {fetchCommodityCandles, fetchCommodityList} from "../../api/commodity/CommodityApi.ts";
@@ -73,8 +73,14 @@ const search = async (market: ComparisonMarket, keyword: string): Promise<Compar
         return (await cachedList(market))
             .filter(target => !keyword || target.name.includes(keyword) || target.code.includes(keyword));
     }
-    const found = requireOk<{ market: string, koreanName: string }[] | null>(await fetchCryptoSearch(keyword), '코인 검색');
-    return (found ?? []).map(item => ({market, code: item.market, name: item.koreanName}));
+    // 원화 마켓에 없는 코인은 상세 차트처럼 BTC·USDT 가격 그대로 비교하므로, 코드도 그 마켓으로 두고 이름에 밝힌다
+    const found = requireOk<CryptoSearchItem[] | null>(await fetchCryptoSearch(keyword), '코인 검색');
+    return (found ?? []).map(item => ({
+        market,
+        code: item.tradeMarket,
+        name: item.tradeMarket === item.market
+            ? item.koreanName : `${item.koreanName} · ${item.tradeMarket.split('-')[0]} 마켓`,
+    }));
 };
 
 /** 과거를 이어 받는 조회가 없는 종류는 상세 조회가 주는 구간이 전부다. */

@@ -69,6 +69,14 @@ export interface CryptoRankItem {
     warning: boolean,
 }
 
+/** 코인 검색 결과 하나 */
+export interface CryptoSearchItem {
+    market: string,         // 저장·이동에 쓰는 코드. 원화 마켓에 없는 코인도 KRW-XXX
+    tradeMarket: string,    // 실제로 거래되는 마켓(화면에 보이는 코드). 원화 마켓에 없는 코인은 BTC-XXX·USDT-XXX
+    koreanName: string,
+    englishName: string,
+}
+
 export interface FearGreedItem {
     value: number,
     classification: string,

@@ -51,12 +51,7 @@ import {
 } from "../../api/cryptoWatchlist/CryptoWatchlistApi.ts";
 import {AddItemMutationVars, CreateCryptoGroupReq, CryptoWatchlistGroup, CryptoWatchlistItem, DeleteItemMutationVars, ReorderItemsMutationVars, ReorderReq, UpdateGroupMutationVars} from "../../type/CryptoWatchlistType.ts";
 import {fetchCryptoSearch} from "../../api/crypto/CryptoApi.ts";
-
-interface CryptoSearchItem {
-    market: string;
-    koreanName: string;
-    englishName: string;
-}
+import type {CryptoSearchItem} from "../../type/CryptoType.ts";
 
 interface GroupMenuState {
     anchorEl: HTMLElement;
@@ -879,7 +874,7 @@ const CryptoWatchlist = () => {
                         <Autocomplete
                             size="small"
                             options={searchResults}
-                            getOptionLabel={(option) => `${option.koreanName} (${option.market})`}
+                            getOptionLabel={(option) => `${option.koreanName} (${option.tradeMarket})`}
                             filterOptions={(x) => x}
                             loading={searchLoading}
                             value={selectedCrypto}
@@ -899,7 +894,7 @@ const CryptoWatchlist = () => {
                                     <Stack direction="row" sx={{width: "100%", justifyContent: "space-between", alignItems: "center", gap: 1}}>
                                         <Box>
                                             <Typography variant="body2">{option.koreanName}</Typography>
-                                            <Typography variant="caption" color="text.secondary">{option.market}</Typography>
+                                            <Typography variant="caption" color="text.secondary">{option.tradeMarket}</Typography>
                                         </Box>
                                         <Typography variant="caption" color="text.secondary" sx={{flexShrink: 0}}>
                                             {option.englishName}

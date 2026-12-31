@@ -36,6 +36,7 @@ import Tooltip from '@mui/material/Tooltip';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
 import type {AssistantAliasRes, AssistantChatLogRes, AssistantUsageSum, StockMarket} from '../../type/AssistantType';
+import type {CryptoSearchItem} from '../../type/CryptoType';
 
 const ALIAS_KEY = ['admin', 'assistant', 'aliases'] as const;
 const MARKET_LABEL: Record<StockMarket, string> = {KR: '국내', US: '미국', CRYPTO: '코인'};
@@ -305,7 +306,9 @@ function AliasAddDialog({open, onClose}: { open: boolean; onClose: () => void })
                 setOptions([
                     ...((kr.result ?? []) as { stkCd: string; stkNm: string }[]).map((s) => ({code: s.stkCd, name: s.stkNm, market: 'KR' as const})),
                     ...((us.result ?? []) as { stkCd: string; stkNm: string }[]).map((s) => ({code: s.stkCd, name: s.stkNm, market: 'US' as const})),
-                    ...((coin.result ?? []) as { market: string; koreanName: string }[]).map((c) => ({code: c.market, name: c.koreanName, market: 'CRYPTO' as const})),
+                    // 비서는 원화 마켓 코인만 알아듣는다
+                    ...((coin.result ?? []) as CryptoSearchItem[]).filter((c) => c.tradeMarket === c.market)
+                        .map((c) => ({code: c.market, name: c.koreanName, market: 'CRYPTO' as const})),
                 ]);
             } catch {
                 setOptions([]);

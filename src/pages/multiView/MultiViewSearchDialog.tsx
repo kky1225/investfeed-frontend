@@ -18,6 +18,7 @@ import {fetchStockSearch} from "../../api/stock/StockApi.ts";
 import {fetchUsStockSearch} from "../../api/usStock/UsStockApi.ts";
 import {fetchCryptoSearch} from "../../api/crypto/CryptoApi.ts";
 import {fetchCommodityList} from "../../api/commodity/CommodityApi.ts";
+import type {CryptoSearchItem} from "../../type/CryptoType.ts";
 import type {MultiViewAssetType, SelectedAsset} from "../../type/MultiViewType.ts";
 import {requireOk} from "../../lib/apiResponse.ts";
 
@@ -81,14 +82,16 @@ export default function MultiViewSearchDialog({open, onClose, onSelect}: MultiVi
                     if (data.code !== "0000") throw new Error(data.message || `미국 주식 검색 실패 (${data.code})`);
                     setSearchResults(data.result ?? []);
                 } else {
-                    // 코인: backend {market, koreanName, englishName} → SearchItem 으로 매핑
+                    // 코인: CryptoSearchItem → SearchItem 으로 매핑. 멀티 화면은 원화 마켓 코인만 볼 수 있다
                     const data = await fetchCryptoSearch(keyword.trim());
                     if (data.code !== "0000") throw new Error(data.message || `코인 검색 실패 (${data.code})`);
-                    const items: SearchItem[] = (data.result ?? []).map((item: {market: string; koreanName: string; englishName?: string}) => ({
-                        stkCd: item.market,
-                        stkNm: item.koreanName,
-                        marketName: item.englishName,
-                    }));
+                    const items: SearchItem[] = ((data.result ?? []) as CryptoSearchItem[])
+                        .filter((item) => item.tradeMarket === item.market)
+                        .map((item) => ({
+                            stkCd: item.market,
+                            stkNm: item.koreanName,
+                            marketName: item.englishName,
+                        }));
                     setSearchResults(items);
                 }
             } catch (error) {
