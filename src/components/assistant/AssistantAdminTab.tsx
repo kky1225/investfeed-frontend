@@ -273,7 +273,8 @@ function UsageSection() {
     );
 }
 
-interface StockOption { code: string; name: string; market: StockMarket; }
+/** displayCode: 화면에 보이는 코드. 원화 마켓에 없는 코인은 실제 거래 마켓(BTC-XXX)이고, 저장하는 값은 code */
+interface StockOption { code: string; displayCode?: string; name: string; market: StockMarket; }
 
 /** 별칭 추가: 종목은 코드 입력 대신 이름 검색으로 고른다 (헤더 통합 검색과 같은 API) */
 function AliasAddDialog({open, onClose}: { open: boolean; onClose: () => void }) {
@@ -306,9 +307,8 @@ function AliasAddDialog({open, onClose}: { open: boolean; onClose: () => void })
                 setOptions([
                     ...((kr.result ?? []) as { stkCd: string; stkNm: string }[]).map((s) => ({code: s.stkCd, name: s.stkNm, market: 'KR' as const})),
                     ...((us.result ?? []) as { stkCd: string; stkNm: string }[]).map((s) => ({code: s.stkCd, name: s.stkNm, market: 'US' as const})),
-                    // 비서는 원화 마켓 코인만 알아듣는다
-                    ...((coin.result ?? []) as CryptoSearchItem[]).filter((c) => c.tradeMarket === c.market)
-                        .map((c) => ({code: c.market, name: c.koreanName, market: 'CRYPTO' as const})),
+                    ...((coin.result ?? []) as CryptoSearchItem[])
+                        .map((c) => ({code: c.market, displayCode: c.tradeMarket, name: c.koreanName, market: 'CRYPTO' as const})),
                 ]);
             } catch {
                 setOptions([]);
@@ -338,11 +338,11 @@ function AliasAddDialog({open, onClose}: { open: boolean; onClose: () => void })
                         onChange={(_, v) => setStock(v)}
                         onInputChange={(_, v, reason) => { if (reason === 'input') search(v); }}
                         isOptionEqualToValue={(a, b) => a.market === b.market && a.code === b.code}
-                        getOptionLabel={(o) => `${o.name} (${o.code})`}
+                        getOptionLabel={(o) => `${o.name} (${o.displayCode ?? o.code})`}
                         renderOption={(props, o) => (
                             <li {...props} key={`${o.market}-${o.code}`}>
                                 <Typography variant="body2" sx={{flexGrow: 1}}>{o.name}</Typography>
-                                <Typography variant="caption" color="text.secondary">{MARKET_LABEL[o.market]} · {o.code}</Typography>
+                                <Typography variant="caption" color="text.secondary">{MARKET_LABEL[o.market]} · {o.displayCode ?? o.code}</Typography>
                             </li>
                         )}
                         noOptionsText="종목명을 입력하세요"

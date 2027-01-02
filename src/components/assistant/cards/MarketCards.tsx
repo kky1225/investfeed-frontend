@@ -8,7 +8,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Divider from '@mui/material/Divider';
 import Slider from '@mui/material/Slider';
-import {formatCoinPrice, formatMac, renderChangeAmount, renderCoinName, signedRate} from '../../CustomRender';
+import {formatCoinPrice, formatKrwEstimate, formatMac, formatMarketPrice, renderChangeAmount, renderCoinName, signedRate} from '../../CustomRender';
 import MarkdownBlock from '../MarkdownBlock';
 import SummaryTiles, {MetricTiles, type MetricTile} from '../SummaryTiles';
 import SectionView from '../SectionView';
@@ -250,15 +250,26 @@ export function SectorPerformanceCard({p, meta}: { p: SectorPerformancePayload; 
 /** 종목 상세 페이지 상단과 같은 모양: 큰 현재가 + 등락 금액(renderChangeAmount) + 등락률 칩 */
 function QuoteHeader({q}: { q: StockQuotePayload }) {
     const usd = q.currency === 'USD';
+    const coin = q.market === 'CRYPTO';
+    // 원화 마켓에 없는 코인. 코인 상세와 같이 BTC·USDT 가격 그대로 적고 원화 추산을 아래에 작게 붙인다
+    const estimated = isCoinOnlyMarket(q);
     const rate = q.changeRate === null ? null : Number(q.changeRate.toFixed(2));
     const chipColor = rate === null || rate === 0 ? 'default' : rate > 0 ? 'error' : 'info';
-    const priceText = <Typography variant="h5" component="p">{usd ? `$${fmt(q.price, 2)}` : fmt(q.price, q.market === 'CRYPTO' && q.price < 100 ? 4 : 0)}</Typography>;
+    const priceText = (
+        <Typography variant="h5" component="p">
+            {usd ? `$${fmt(q.price, 2)}` : coin ? formatMarketPrice(q.price, q.currency) : fmt(q.price)}
+        </Typography>
+    );
     const change = (
         <>
-            {q.changeAmount !== null && renderChangeAmount(q.changeAmount, usd ? '달러' : '원')}
+            {q.changeAmount !== null && !estimated && renderChangeAmount(q.changeAmount, usd ? '달러' : '원', coin)}
             <Chip size="small" color={chipColor} label={signedRate(rate)}/>
+            {estimated && <Typography variant="caption" color="text.secondary">{q.currency} 기준</Typography>}
         </>
     );
+    // 고가·저가 표기. 코인은 1원 미만도 0 으로 보이지 않게 가격과 같은 자릿수로 적는다
+    const unitPrice = (v: number | null) =>
+        coin && has(v) ? `${formatMarketPrice(v, q.currency)}${estimated ? '' : '원'}` : price(v, q.currency);
     return (
         <Box>
             {q.market === 'US' ? (
@@ -277,15 +288,20 @@ function QuoteHeader({q}: { q: StockQuotePayload }) {
             ) : (
                 <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">{priceText}{change}</Stack>
             )}
+            {estimated && (
+                <Typography variant="body2" color="text.secondary" sx={{mt: 0.25}}>
+                    {has(q.krwPrice) ? `약 ${formatKrwEstimate(q.krwPrice)}원 (추산)` : '-'}
+                </Typography>
+            )}
             {/* 종목 상세와 같은 순서: 이름 → 가격·등락 → 기준 시점 */}
             {q.basis && <Typography variant="caption" color="text.secondary" component="p" sx={{mt: 0.25}}>{q.basis}</Typography>}
             <QuoteTiles q={q}/>
             <Box sx={{mt: 1}}>
-                <Stat label="고가 / 저가">{`${price(q.high, q.currency)} / ${price(q.low, q.currency)}`}</Stat>
+                <Stat label="고가 / 저가">{`${unitPrice(q.high)} / ${unitPrice(q.low)}`}</Stat>
                 <Stat label="거래량">{q.market === 'CRYPTO' ? fmt(q.volume, 4) : `${fmt(q.volume)}주`}</Stat>
                 {/* 날짜 지정 시세(일봉)는 52주 고저가 없다 */}
                 {(has(q.low52w) || has(q.high52w)) && (
-                    <Stat label="52주 범위"><RangeGauge low={q.low52w} high={q.high52w} value={q.price} currency={q.currency}/></Stat>
+                    <Stat label="52주 범위"><RangeGauge low={q.low52w} high={q.high52w} value={q.price} format={unitPrice} wrap={coin}/></Stat>
                 )}
                 <QuoteProfileRows q={q}/>
             </Box>
@@ -294,6 +310,9 @@ function QuoteHeader({q}: { q: StockQuotePayload }) {
 }
 
 const has = (v: number | null | undefined): v is number => v !== null && v !== undefined;
+
+/** BTC·USDT 마켓에만 있는 코인인지 (가격이 그 화폐 단위) */
+const isCoinOnlyMarket = (q: StockQuotePayload) => q.market === 'CRYPTO' && q.currency !== 'KRW';
 
 /** 국내 시가총액(억원) → "1,201조" · "8,350억" */
 const krCap = (eok: number) => (eok >= 10_000 ? `${fmt(Math.round(eok / 10_000))}조` : `${fmt(eok)}억`);
@@ -324,11 +343,16 @@ function QuoteTiles({q}: { q: StockQuotePayload }) {
  * 52주 범위 게이지: "최저 ──●── 최고" 를 값 칸 안에 한 줄로. 카드 폭 전체를 가로지르지 않게 해 구분선처럼 보이지 않게 한다.
  * 막대는 종목 상세 52주 범위와 같은 부품(Slider disabled · track 없음) — 색도 상세와 같다 (2026-11-11 사용자 지적)
  */
-function RangeGauge({low, high, value, currency}: { low: number | null; high: number | null; value: number; currency: string }) {
-    const text = (v: number | null) => <Typography component="span" variant="body2" sx={{fontVariantNumeric: 'tabular-nums'}}>{price(v, currency)}</Typography>;
+function RangeGauge({low, high, value, format, wrap}: {
+    low: number | null; high: number | null; value: number;
+    format: (v: number | null) => string;
+    /** 좁은 화면에서 줄바꿈. 소수 자리가 긴 코인 가격만 */
+    wrap: boolean;
+}) {
+    const text = (v: number | null) => <Typography component="span" variant="body2" sx={{fontVariantNumeric: 'tabular-nums'}}>{format(v)}</Typography>;
     if (!has(low) || !has(high) || high <= low) return <>{text(low)} ~ {text(high)}</>;
     return (
-        <Stack direction="row" alignItems="center" gap={1.5}>
+        <Stack direction="row" alignItems="center" justifyContent="flex-end" columnGap={1.5} flexWrap={wrap ? 'wrap' : 'nowrap'}>
             {text(low)}
             <Slider size="small" track={false} disabled value={Math.min(Math.max(value, low), high)} min={low} max={high}
                     aria-label="52주 범위 안 현재가" sx={{width: 88, flexShrink: 0, py: 1}}/>
@@ -365,6 +389,7 @@ export function StockQuoteCard({p, meta}: { p: StockQuotePayload[]; meta: Meta }
             <>
                 <Link component={RouterLink} to={q.link} underline="hover" color="inherit">{t.name}</Link>
                 {t.ticker && <TickerBox ticker={t.ticker} sx={{ml: 0.75}}/>}
+                {isCoinOnlyMarket(q) && ` · ${q.currency} 마켓`}
                 {q.profile?.sector && (
                     <Typography component="span" variant="caption" color="text.secondary" sx={{ml: 1, fontWeight: 400}}>{q.profile.sector}</Typography>
                 )}
@@ -576,7 +601,7 @@ export function StockChoiceCard({p, onPick}: { p: StockChoicePayload; onPick?: (
                 {p.candidates.map((c) => (
                     <Button key={`${c.market}-${c.code}`} size="small" variant="outlined"
                             onClick={() => onPick?.({code: c.code, market: c.market, name: c.name})}>
-                        {c.name} <Typography component="span" variant="caption" color="text.secondary" sx={{ml: 0.5}}>{MARKET[c.market]} {c.code}</Typography>
+                        {c.name} <Typography component="span" variant="caption" color="text.secondary" sx={{ml: 0.5}}>{MARKET[c.market]} {c.tradeMarket ?? c.code}</Typography>
                     </Button>
                 ))}
             </Stack>

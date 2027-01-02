@@ -91,8 +91,11 @@ export interface TurnCard {
 
 export type StockMarket = 'KR' | 'US' | 'CRYPTO';
 
-/** similar: 정확히 일치하지 않아 제안하는 후보 ("이 종목이 맞나요?", 2026-10-27~) */
-export interface StockCandidate { code: string; name: string; market: StockMarket; similar?: boolean; }
+/**
+ * similar: 정확히 일치하지 않아 제안하는 후보 ("이 종목이 맞나요?", 2026-10-27~)
+ * tradeMarket: 코인만 — 화면에 보이는 실제 거래 마켓 (BTC-RPL). 고를 때 보내는 값은 code
+ */
+export interface StockCandidate { code: string; name: string; market: StockMarket; similar?: boolean; tradeMarket?: string | null; }
 export interface StockChoicePayload { query: string; candidates: StockCandidate[]; }
 
 export interface IndexSnapshot { name: string; close: number; changeRate: number | null; changeAmount: number | null; high: number | null; low: number | null; }
@@ -160,8 +163,10 @@ export interface StockQuotePayload {
      * 그 전에 저장된 미국 카드는 ETF "TLT (풀네임)"·개별주 "애플 (AAPL)", 더 예전 카드에는 없다 → stockCardTitle 이 처리
      */
     title?: string;
-    /** 기준 표기 "10/15(목) 종가"·"10/17(금) 장중"·"현지 10/15(목) 종가". 코인 실시간·이전 카드는 없음 */
+    /** 기준 표기 "10/15(목) 종가"·"10/17(금) 장중"·"현지 10/15(목) 종가". 원화 마켓 코인의 실시간·이전 카드는 없음 */
     basis?: string | null;
+    /** 원화 마켓에 없는 코인의 원화 추산가. 이때 currency 는 BTC·USDT 이고 가격·등락·고저도 그 화폐 단위 */
+    krwPrice?: number | null;
     /** 미국 데이·프리·애프터마켓 등락률 (토스 연동 회원만). 없으면 키움 값만 */
     session?: SessionQuotePayload | null;
     /** 종목 기본 정보 (현재 시세만). 날짜 지정 시세·코인·이전 카드는 없음 */
@@ -230,6 +235,8 @@ export interface HoldingPayload {
     curPrc: number | null; dayRate: number | null; dayChange: number | null;
     /** 카드 제목(상세형) — StockQuotePayload.title 과 같은 규칙 (예전 형식도 같음) */
     title?: string;
+    /** 원화로 추산한 코인과 그 코인의 마지막 거래 시각(epoch ms) */
+    estimated?: boolean; tradedAt?: number | null;
     /** purCurrency: BTC·USDT 로 산 코인의 매입 화폐. 있으면 totalRate 가 이 화폐 기준 */
     brokers: { broker: string; qty: number | null; purPrice: number | null; eval: number | null; evalProfit: number | null; totalRate: number | null; purCurrency?: string | null }[];
 }

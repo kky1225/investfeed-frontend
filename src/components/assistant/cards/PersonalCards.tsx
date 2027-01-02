@@ -143,7 +143,7 @@ export function HoldingCard({p}: { p: HoldingPayload }) {
     const t = stockCardTitle(p);
     const title = (
         <>
-            <Link component={RouterLink} to={p.link} underline="hover" color="inherit">{t.name}</Link>
+            <Link component={RouterLink} to={p.link} underline="hover" color="inherit">{renderCoinName(t.name, p.estimated, p.tradedAt)}</Link>
             {t.ticker && <TickerBox ticker={t.ticker} sx={{ml: 0.75}}/>}
         </>
     );

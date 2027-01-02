@@ -16,7 +16,7 @@ import {fetchCryptoDetail, fetchCryptoStream} from "../../api/crypto/CryptoApi.t
 import {useRealtimeWebSocket} from "../detail/useRealtimeWebSocket.ts";
 import {CryptoChart, CryptoChartType, CryptoDetailReq, CryptoDetailRes} from "../../type/CryptoType.ts";
 import {useParams} from "react-router-dom";
-import {formatCoinPrice, formatMarketPrice, renderChangeAmount} from "../../components/CustomRender.tsx";
+import {formatKrwEstimate, formatMarketPrice, renderChangeAmount} from "../../components/CustomRender.tsx";
 import Alert from "@mui/material/Alert";
 import {NO_COIN_MARKET_MESSAGE} from "../../hooks/useOpenCryptoDetail.ts";
 import {getServerNow} from "../../lib/serverTime.ts";
@@ -113,9 +113,6 @@ const candleEnd = (start: number, chartType: CryptoChartType) => {
         ? Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1)
         : Date.UTC(date.getUTCFullYear() + 1, 0, 1);
 };
-
-/** BTC·USDT 가격을 원화로 환산한 추산 금액. 추산이라 100원 이상은 원 단위로 적는다 */
-const formatKrwEstimate = (price: number) => price >= 100 ? Math.round(price).toLocaleString() : formatCoinPrice(price);
 
 const formatTradePrice = (price: number, currency: string) => {
     if (currency !== 'KRW') {

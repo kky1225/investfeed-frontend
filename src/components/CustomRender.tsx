@@ -97,6 +97,11 @@ export function formatMarketPrice(value: number, currency: string): string {
     return `${value.toLocaleString(undefined, {minimumFractionDigits: currency === 'BTC' ? 8 : 0, maximumFractionDigits: 8})} ${currency}`;
 }
 
+/** BTC·USDT 가격을 원화로 환산한 추산 금액 (단위 없이). 추산이라 100원 이상은 원 단위로 적는다 */
+export function formatKrwEstimate(value: number): string {
+    return value >= 100 ? Math.round(value).toLocaleString() : formatCoinPrice(value);
+}
+
 const TRADED_AT_FORMAT = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 });
